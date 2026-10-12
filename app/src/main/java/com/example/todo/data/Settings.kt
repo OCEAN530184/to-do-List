@@ -1,0 +1,69 @@
+package com.example.todo.data
+
+import android.content.Context
+
+data class Settings(
+    val name: String = "",
+    val theme: String = "BLUE",
+    val notifOn: Boolean = true,
+    val sound: Boolean = true,
+    val vibrate: Boolean = true,
+    val soundKind: String = "NOTIFICATION",
+    val lead: Int = 10,
+    val minPriority: Int = 4,
+    val snooze: Int = 0,
+    val morningOn: Boolean = true,
+    val morningTime: String = "09:00",
+    val eveningOn: Boolean = false,
+    val eveningTime: String = "21:00",
+    val dndOn: Boolean = false,
+    val dndStart: String = "22:00",
+    val dndEnd: String = "07:00"
+)
+
+class SettingsStore(context: Context) {
+    private val sp = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun load(): Settings {
+        val d = Settings()
+        return Settings(
+            name = sp.getString("name", d.name) ?: d.name,
+            theme = sp.getString("theme", d.theme) ?: d.theme,
+            notifOn = sp.getBoolean("notifOn", d.notifOn),
+            sound = sp.getBoolean("sound", d.sound),
+            vibrate = sp.getBoolean("vibrate", d.vibrate),
+            soundKind = sp.getString("soundKind", d.soundKind) ?: d.soundKind,
+            lead = sp.getInt("lead", d.lead),
+            minPriority = sp.getInt("minPriority", d.minPriority),
+            snooze = sp.getInt("snooze", d.snooze),
+            morningOn = sp.getBoolean("morningOn", d.morningOn),
+            morningTime = sp.getString("morningTime", d.morningTime) ?: d.morningTime,
+            eveningOn = sp.getBoolean("eveningOn", d.eveningOn),
+            eveningTime = sp.getString("eveningTime", d.eveningTime) ?: d.eveningTime,
+            dndOn = sp.getBoolean("dndOn", d.dndOn),
+            dndStart = sp.getString("dndStart", d.dndStart) ?: d.dndStart,
+            dndEnd = sp.getString("dndEnd", d.dndEnd) ?: d.dndEnd
+        )
+    }
+
+    fun save(s: Settings) {
+        sp.edit()
+            .putString("name", s.name)
+            .putString("theme", s.theme)
+            .putBoolean("notifOn", s.notifOn)
+            .putBoolean("sound", s.sound)
+            .putBoolean("vibrate", s.vibrate)
+            .putString("soundKind", s.soundKind)
+            .putInt("lead", s.lead)
+            .putInt("minPriority", s.minPriority)
+            .putInt("snooze", s.snooze)
+            .putBoolean("morningOn", s.morningOn)
+            .putString("morningTime", s.morningTime)
+            .putBoolean("eveningOn", s.eveningOn)
+            .putString("eveningTime", s.eveningTime)
+            .putBoolean("dndOn", s.dndOn)
+            .putString("dndStart", s.dndStart)
+            .putString("dndEnd", s.dndEnd)
+            .apply()
+    }
+}

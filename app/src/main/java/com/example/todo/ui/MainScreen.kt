@@ -1,0 +1,191 @@
+package com.example.todo.ui
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.todo.domain.Data
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+
+sealed interface Route {
+    data class Quadrant(val p: Int) : Route
+    data class Day(val date: LocalDate) : Route
+    data class Detail(val taskId: Long, val date: LocalDate?) : Route
+    data class Edit(val taskId: Long?, val priority: Int = 1, val date: LocalDate? = null) : Route
+    data object Notif : Route
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, onRequestPerm: () -> Unit) {
+    val data by vm.data.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var routes by remember { mutableStateOf(listOf<Route>()) }
+    var filter by remember { mutableStateOf(MatrixFilter()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            today = LocalDate.now()
+        }
+    }
+    LaunchedEffect(openTaskId) {
+        if (openTaskId != null) {
+            routes = listOf(Route.Detail(openTaskId, null))
+            onOpenHandled()
+        }
+    }
+
+    val tabs = listOf("▦" to "매트릭스", "▤" to "캘린더", "☰" to "단위별", "⚙" to "설정")
+
+    Scaffold(
+        containerColor = Color.White,
+        bottomBar = {
+            NavigationBar(containerColor = Color.White) {
+                tabs.forEachIndexed { i, (icon, label) ->
+                    NavigationBarItem(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        icon = { Text(icon, fontSize = 18.sp) },
+                        label = { Text(label, fontSize = 11.sp) }
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { routes = listOf(Route.Edit(null, 1, today)) },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) { Text("+", fontSize = 26.sp) }
+        }
+    ) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            Crossfade(targetState = tab, label = "tab") { t ->
+                when (t) {
+                    0 -> MatrixScreen(
+                        data, settings, filter, { filter = it }, today,
+                        onQuadrant = { routes = listOf(Route.Quadrant(it)) }
+                    )
+                    1 -> CalendarScreen(
+                        data, today,
+                        onDay = { routes = listOf(Route.Day(it)) },
+                        onTask = { task, d -> routes = listOf(Route.Detail(task.id, d)) }
+                    )
+                    2 -> UnitsScreen(
+                        data, today,
+                        onOpen = { task, d -> routes = listOf(Route.Detail(task.id, d)) },
+                        onToggle = { task, d -> vm.toggle(task, d) }
+                    )
+                    else -> SettingsScreen(vm, data, settings) { routes = listOf(Route.Notif) }
+                }
+            }
+        }
+    }
+
+    if (routes.isNotEmpty()) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+        ModalBottomSheet(
+            onDismissRequest = { routes = emptyList() },
+            sheetState = sheetState,
+            containerColor = Color.White
+        ) {
+            Column(Modifier.fillMaxWidth().imePadding()) {
+                if (routes.size > 1) {
+                    TextButton(
+                        onClick = { routes = routes.dropLast(1) },
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) { Text("‹ 뒤로") }
+                }
+                Crossfade(targetState = routes.last(), label = "sheet") { r ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp)
+                            .padding(bottom = 32.dp)
+                    ) {
+                        when (r) {
+                            is Route.Quadrant -> QuadrantSheet(
+                                r.p, data, filter, today,
+                                onOpen = { routes = routes + Route.Detail(it.id, null) },
+                                onToggle = { vm.toggle(it, today) },
+                                onAdd = { routes = routes + Route.Edit(null, r.p, today) }
+                            )
+                            is Route.Day -> DaySheet(
+                                r.date, data, today,
+                                onOpen = { routes = routes + Route.Detail(it.id, r.date) },
+                                onToggle = { vm.toggle(it, r.date) },
+                                onAdd = { routes = routes + Route.Edit(null, 1, r.date) }
+                            )
+                            is Route.Detail -> {
+                                val t = data.tasks.firstOrNull { it.id == r.taskId }
+                                if (t != null) {
+                                    DetailSheet(
+                                        t, r.date, data, today,
+                                        onToggleTask = { vm.toggle(t, r.date ?: today) },
+                                        onToggleSub = { vm.toggleSub(it) },
+                                        onEdit = { routes = routes + Route.Edit(t.id) }
+                                    )
+                                } else if (data !== Data.EMPTY) {
+                                    LaunchedEffect(r) { routes = routes.dropLast(1) }
+                                }
+                            }
+                            is Route.Edit -> EditSheet(
+                                existing = r.taskId?.let { id -> data.tasks.firstOrNull { it.id == id } },
+                                defaultPriority = r.priority,
+                                defaultDate = r.date,
+                                data = data,
+                                today = today,
+                                onSave = { task, prev, memos, subs -> vm.saveTask(task, prev, memos, subs) },
+                                onDelete = { id ->
+                                    vm.deleteTask(id)
+                                    routes = routes.filterNot { it is Route.Edit || (it is Route.Detail && it.taskId == id) }
+                                },
+                                onDone = { routes = routes.dropLast(1) }
+                            )
+                            Route.Notif -> NotifSheet(
+                                settings,
+                                onChange = { f -> vm.updateSettings(true, f) },
+                                onRequestPerm = onRequestPerm
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

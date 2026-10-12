@@ -1,0 +1,125 @@
+package com.example.todo.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TodoDao {
+    // tasks
+    @Query("SELECT * FROM tasks ORDER BY createdAt, id")
+    fun observeTasks(): Flow<List<Task>>
+
+    @Query("SELECT * FROM tasks ORDER BY createdAt, id")
+    suspend fun getTasks(): List<Task>
+
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun getTask(id: Long): Task?
+
+    @Insert
+    suspend fun insertTask(task: Task): Long
+
+    @Update
+    suspend fun updateTask(task: Task)
+
+    @Delete
+    suspend fun deleteTask(task: Task)
+
+    @Query("DELETE FROM tasks WHERE id = :id")
+    suspend fun deleteTaskById(id: Long)
+
+    @Query("DELETE FROM tasks")
+    suspend fun clearTasks()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTasks(list: List<Task>)
+
+    @Query("UPDATE tasks SET lastDoneAt = :time WHERE id = :taskId")
+    suspend fun setLastDone(taskId: Long, time: Long)
+
+    @Query("UPDATE tasks SET categoryId = :to WHERE categoryId = :from")
+    suspend fun moveCategory(from: Long, to: Long)
+
+    // categories
+    @Query("SELECT * FROM categories ORDER BY id")
+    fun observeCategories(): Flow<List<Category>>
+
+    @Query("SELECT * FROM categories ORDER BY id")
+    suspend fun getCategories(): List<Category>
+
+    @Insert
+    suspend fun insertCategory(category: Category): Long
+
+    @Update
+    suspend fun updateCategory(category: Category)
+
+    @Delete
+    suspend fun deleteCategory(category: Category)
+
+    @Query("DELETE FROM categories")
+    suspend fun clearCategories()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCategories(list: List<Category>)
+
+    // memos
+    @Query("SELECT * FROM memos ORDER BY position, id")
+    fun observeMemos(): Flow<List<Memo>>
+
+    @Query("SELECT * FROM memos ORDER BY position, id")
+    suspend fun getMemos(): List<Memo>
+
+    @Insert
+    suspend fun insertMemo(memo: Memo): Long
+
+    @Query("DELETE FROM memos WHERE taskId = :taskId")
+    suspend fun deleteMemosOf(taskId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMemos(list: List<Memo>)
+
+    // subtasks
+    @Query("SELECT * FROM subtasks ORDER BY position, id")
+    fun observeSubTasks(): Flow<List<SubTask>>
+
+    @Query("SELECT * FROM subtasks ORDER BY position, id")
+    suspend fun getSubTasks(): List<SubTask>
+
+    @Insert
+    suspend fun insertSubTask(subTask: SubTask): Long
+
+    @Update
+    suspend fun updateSubTask(subTask: SubTask)
+
+    @Query("DELETE FROM subtasks WHERE taskId = :taskId")
+    suspend fun deleteSubTasksOf(taskId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubTasks(list: List<SubTask>)
+
+    // completions
+    @Query("SELECT * FROM completions")
+    fun observeCompletions(): Flow<List<Completion>>
+
+    @Query("SELECT * FROM completions")
+    suspend fun getCompletions(): List<Completion>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addCompletion(completion: Completion)
+
+    @Query("DELETE FROM completions WHERE taskId = :taskId AND dateKey = :dateKey")
+    suspend fun removeCompletion(taskId: Long, dateKey: String)
+
+    @Query("SELECT COUNT(*) FROM completions WHERE taskId = :taskId AND dateKey = :dateKey")
+    suspend fun completionCount(taskId: Long, dateKey: String): Int
+
+    @Query("DELETE FROM completions WHERE taskId = :taskId")
+    suspend fun deleteCompletionsOf(taskId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCompletions(list: List<Completion>)
+}
