@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,15 +46,19 @@ class UnitWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val snap = WidgetData.load(context)
-        provideContent { UnitContent(context, snap, widgetId) }
+        val initial = WidgetData.load(context)
+        provideContent {
+            val tick by WidgetBus.tick.collectAsState()
+            val snap by produceState(initial, tick) { value = WidgetData.load(context) }
+            UnitContent(context, snap, widgetId, tick)
+        }
     }
 }
 
 @Composable
-private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int) {
+private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val size = LocalSize.current
-    val col = appColors(s.settings.theme)
+    val col = appColors(s.settings)
     val today = LocalDate.now()
     val data = s.data
     val kind = WidgetPrefs.getString(ctx, "kind_$widgetId", "DAY")

@@ -41,6 +41,30 @@ import com.example.todo.domain.isOverdue
 import com.example.todo.domain.unitLabel
 import java.time.LocalDate
 import java.time.LocalTime
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 val RED = Color(0xFFE07070)
 
@@ -164,4 +188,167 @@ fun pickTime(ctx: Context, initial: String?, onPick: (String) -> Unit) {
         { _, h, m -> onPick("%02d:%02d".format(h, m)) },
         t.hour, t.minute, true
     ).show()
+}
+
+
+/**
+ * 길게 눌러서 끌면 순서를 바꿀 수 있는 목록.
+ * 각 줄 높이는 57dp로 고정되어 있고, 놓으면 onReorder 로 새 순서가 전달됩니다.
+ */
+@Composable
+fun ReorderColumn(
+    items: List<Task>,
+    enabled: Boolean,
+    onReorder: (List<Task>) -> Unit,
+    rowContent: @Composable (Task) -> Unit
+) {
+    val rowH = 57.dp
+    val rowPx = with(LocalDensity.current) { rowH.toPx() }
+    val haptic = LocalHapticFeedback.current
+    var pending by remember { mutableStateOf<List<Long>?>(null) }
+    val shown = pending?.let { ids ->
+        ids.mapNotNull { id -> items.firstOrNull { it.id == id } }.takeIf { it.size == items.size }
+    } ?: items
+    val current by rememberUpdatedState(shown)
+    val reorder by rememberUpdatedState(onReorder)
+    var dragId by remember { mutableStateOf<Long?>(null) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    val from = shown.indexOfFirst { it.id == dragId }
+    val to = if (from < 0) -1 else (from + (offset / rowPx).roundToInt()).coerceIn(0, shown.lastIndex)
+
+    LaunchedEffect(pending) {
+        if (pending != null) {
+            delay(700)
+            pending = null
+        }
+    }
+
+    Column {
+        shown.forEachIndexed { i, t ->
+            val shift = when {
+                from < 0 -> 0f
+                i == from -> offset
+                from < to && i in (from + 1)..to -> -rowPx
+                from > to && i in to until from -> rowPx
+                else -> 0f
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(rowH)
+                    .zIndex(if (i == from) 1f else 0f)
+                    .graphicsLayer { translationY = shift }
+                    .background(if (i == from) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                    .pointerInput(enabled, t.id) {
+                        if (enabled) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    dragId = t.id
+                                    offset = 0f
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    offset += amount.y
+                                },
+                                onDragEnd = {
+                                    val list = current
+                                    val f = list.indexOfFirst { it.id == dragId }
+                                    if (f >= 0) {
+                                        val target = (f + (offset / rowPx).roundToInt()).coerceIn(0, list.lastIndex)
+                                        if (target != f) {
+                                            val m = list.toMutableList()
+                                            val x = m.removeAt(f)
+                                            m.add(target, x)
+                                            pending = m.map { it.id }
+                                            reorder(m)
+                                        }
+                                    }
+                                    dragId = null
+                                    offset = 0f
+                                },
+                                onDragCancel = {
+                                    dragId = null
+                                    offset = 0f
+                                }
+                            )
+                        }
+                    }
+            ) {
+                Column {
+                    rowContent(t)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelSlider(label: String, value: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.width(20.dp))
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = 0f..255f,
+            modifier = Modifier.weight(1f)
+        )
+        Text("$value", modifier = Modifier.width(34.dp), textAlign = TextAlign.End, fontSize = 13.sp)
+    }
+}
+
+/** R, G, B 슬라이더와 HEX 입력으로 색을 고르는 창. 결과는 0xFFRRGGBB 형태의 Long */
+@Composable
+fun RgbPickerDialog(initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    val c0 = Color(initial or 0xFF000000L)
+    var r by remember { mutableIntStateOf((c0.red * 255).roundToInt()) }
+    var g by remember { mutableIntStateOf((c0.green * 255).roundToInt()) }
+    var b by remember { mutableIntStateOf((c0.blue * 255).roundToInt()) }
+    var hex by remember { mutableStateOf("%02X%02X%02X".format(r, g, b)) }
+    fun sync() {
+        hex = "%02X%02X%02X".format(r, g, b)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("RGB 색상") },
+        text = {
+            Column {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(r, g, b))
+                )
+                Spacer(Modifier.height(8.dp))
+                ChannelSlider("R", r) { r = it; sync() }
+                ChannelSlider("G", g) { g = it; sync() }
+                ChannelSlider("B", b) { b = it; sync() }
+                OutlinedTextField(
+                    value = hex,
+                    onValueChange = { v ->
+                        val h = v.uppercase().filter { it in "0123456789ABCDEF" }.take(6)
+                        hex = h
+                        if (h.length == 6) {
+                            r = h.substring(0, 2).toInt(16)
+                            g = h.substring(2, 4).toInt(16)
+                            b = h.substring(4, 6).toInt(16)
+                        }
+                    },
+                    label = { Text("HEX") },
+                    prefix = { Text("#") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+        confirmButton = {
+            TextButton(onClick = {
+                onPick(0xFF000000L or (r.toLong() shl 16) or (g.toLong() shl 8) or b.toLong())
+            }) { Text("저장") }
+        }
+    )
 }

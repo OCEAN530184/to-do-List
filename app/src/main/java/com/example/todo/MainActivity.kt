@@ -11,6 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.todo.ui.MainScreen
@@ -30,7 +33,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: TodoViewModel = viewModel()
             val settings by vm.settings.collectAsStateWithLifecycle()
-            TodoTheme(settings.theme) {
+            TodoTheme(settings) {
                 MainScreen(
                     vm = vm,
                     openTaskId = pendingTask.value,
@@ -39,6 +42,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 앱을 열 때마다 알림 예약을 다시 맞춰 둡니다.
+        CoroutineScope(Dispatchers.Default).launch { Hooks.refresh(applicationContext) }
     }
 
     override fun onNewIntent(intent: Intent) {

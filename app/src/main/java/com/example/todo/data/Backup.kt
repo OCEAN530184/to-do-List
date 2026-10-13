@@ -23,6 +23,7 @@ object Backup {
         val so = JSONObject()
         so.put("name", s.name)
         so.put("theme", s.theme)
+        so.put("customColor", s.customColor)
         so.put("notifOn", s.notifOn)
         so.put("sound", s.sound)
         so.put("vibrate", s.vibrate)
@@ -116,6 +117,7 @@ object Backup {
         val s = if (so == null) d else Settings(
             name = so.optString("name", d.name),
             theme = so.optString("theme", d.theme),
+            customColor = so.optLong("customColor", d.customColor),
             notifOn = so.optBoolean("notifOn", d.notifOn),
             sound = so.optBoolean("sound", d.sound),
             vibrate = so.optBoolean("vibrate", d.vibrate),

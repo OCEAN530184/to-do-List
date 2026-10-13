@@ -77,6 +77,13 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleSub(sub: SubTask) = write { dao.updateSubTask(sub.copy(done = !sub.done)) }
 
+    /** 끌어서 바꾼 순서를 저장합니다. (등록 시각 값을 새 순서대로 다시 나눠 가짐)  */
+    fun reorder(newOrder: List<Task>) = write {
+        val vals = newOrder.map { it.createdAt }.sortedDescending().toMutableList()
+        for (i in 1 until vals.size) if (vals[i] >= vals[i - 1]) vals[i] = vals[i - 1] - 1
+        newOrder.forEachIndexed { i, t -> if (t.createdAt != vals[i]) dao.setCreatedAt(t.id, vals[i]) }
+    }
+
     fun addCategory(name: String, color: Long) = write { dao.insertCategory(Category(name = name, color = color)) }
 
     fun updateCategory(cat: Category) = write { dao.updateCategory(cat) }

@@ -13,6 +13,15 @@ import com.example.todo.data.loadData
 import com.example.todo.data.toggleCompletion
 import com.example.todo.domain.Data
 import java.time.LocalDate
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** 앱/위젯에서 데이터가 바뀌면 값을 올려서 열려 있는 위젯이 다시 그려지게 합니다. */
+object WidgetBus {
+    val tick = MutableStateFlow(0)
+    fun bump() {
+        tick.value = tick.value + 1
+    }
+}
 
 object WidgetKeys {
     val TASK = ActionParameters.Key<Long>("taskId")
@@ -57,6 +66,7 @@ class ChangeWeekAction : ActionCallback {
         val delta = parameters[WidgetKeys.DELTA] ?: 0
         val cur = WidgetPrefs.getInt(context, "off_$wid", 0)
         WidgetPrefs.setInt(context, "off_$wid", cur + delta)
+        WidgetBus.bump()
         WeeklyWidget().updateAll(context)
     }
 }

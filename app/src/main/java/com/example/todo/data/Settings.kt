@@ -5,6 +5,7 @@ import android.content.Context
 data class Settings(
     val name: String = "",
     val theme: String = "BLUE",
+    val customColor: Long = 0xFF7DA3D6L,
     val notifOn: Boolean = true,
     val sound: Boolean = true,
     val vibrate: Boolean = true,
@@ -29,6 +30,7 @@ class SettingsStore(context: Context) {
         return Settings(
             name = sp.getString("name", d.name) ?: d.name,
             theme = sp.getString("theme", d.theme) ?: d.theme,
+            customColor = sp.getLong("customColor", d.customColor),
             notifOn = sp.getBoolean("notifOn", d.notifOn),
             sound = sp.getBoolean("sound", d.sound),
             vibrate = sp.getBoolean("vibrate", d.vibrate),
@@ -50,6 +52,7 @@ class SettingsStore(context: Context) {
         sp.edit()
             .putString("name", s.name)
             .putString("theme", s.theme)
+            .putLong("customColor", s.customColor)
             .putBoolean("notifOn", s.notifOn)
             .putBoolean("sound", s.sound)
             .putBoolean("vibrate", s.vibrate)

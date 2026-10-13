@@ -90,6 +90,49 @@ object NotifScheduler {
         }
     }
 
+    fun canExact(ctx: Context): Boolean {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        return Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+    }
+
+    /** 10초 뒤에 시험 알림이 오도록 알람을 맞춥니다. (앱을 닫아도 오는지 확인용) */
+    fun scheduleTest(ctx: Context) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val i = Intent(ctx, AlarmReceiver::class.java).putExtra("test", true)
+        val pi = PendingIntent.getBroadcast(ctx, 7002, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val at = System.currentTimeMillis() + 10_000
+        try {
+            if (canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    /** 다음에 울릴 예약 알림을 글로 알려줍니다. */
+    suspend fun nextInfo(ctx: Context): String {
+        return try {
+            val s = SettingsStore(ctx).load()
+            if (!s.notifOn) return "알림이 꺼져 있어요"
+            val data = loadData(TodoDatabase.get(ctx).dao())
+            val now = System.currentTimeMillis()
+            val done = processed(ctx)
+            val ev = buildEvents(data, s)
+                .filter { it.key !in done && it.at > now - WINDOW }
+                .minByOrNull { it.at }
+                ?: return "예약된 알림이 없어요 (시간을 정한 할 일이 있어야 시간 알림이 와요)"
+            val dt = java.time.Instant.ofEpochMilli(ev.at).atZone(ZoneId.systemDefault()).toLocalDateTime()
+            val name = when (ev.kind) {
+                "AM" -> "아침 요약"
+                "PM" -> "저녁 리마인더"
+                else -> data.tasks.firstOrNull { it.id == ev.taskId }?.title ?: ""
+            }
+            "${dt.monthValue}/${dt.dayOfMonth} " + "%02d:%02d".format(dt.hour, dt.minute) + " · " + name
+        } catch (e: Exception) {
+            "확인하지 못했어요"
+        }
+    }
+
     suspend fun reschedule(ctx: Context) {
         val s = SettingsStore(ctx).load()
         val am = ctx.getSystemService(AlarmManager::class.java)

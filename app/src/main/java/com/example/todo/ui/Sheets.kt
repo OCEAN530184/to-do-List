@@ -27,6 +27,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import android.app.AlarmManager
+import android.net.Uri
+import android.os.Build
+import com.example.todo.notify.NotifScheduler
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -193,6 +198,7 @@ fun EditSheet(
     today: LocalDate,
     onSave: (Task, Task?, List<String>, List<Pair<String, Boolean>>) -> Unit,
     onDelete: (Long) -> Unit,
+    onCancel: () -> Unit,
     onDone: () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -204,13 +210,17 @@ fun EditSheet(
     var repeat by remember { mutableStateOf(ex != null && ex.mode == "REPEAT") }
     var weekdays by remember { mutableIntStateOf(ex?.weekdays ?: 0) }
     var dom by remember { mutableStateOf(if (ex != null && ex.dayOfMonth > 0) ex.dayOfMonth.toString() else "") }
+    // 날짜 지정과 반복 모두 "기간"(시작일~종료일)을 가집니다. 기존 반복 할 일은 등록일을 시작일로 봅니다.
     var start by remember {
         mutableStateOf(
-            if (ex != null && ex.mode == "DATE" && ex.startDate != null) ex.startDate
-            else (defaultDate ?: today).toString()
+            ex?.startDate
+                ?: ex?.let {
+                    java.time.Instant.ofEpochMilli(it.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+                }
+                ?: (defaultDate ?: today).toString()
         )
     }
-    var end by remember { mutableStateOf(if (ex != null && ex.mode == "DATE") (ex.endDate ?: "") else "") }
+    var end by remember { mutableStateOf(ex?.endDate ?: "") }
     var time by remember { mutableStateOf(ex?.time ?: "") }
     val subs = remember {
         mutableStateListOf<SubDraft>().also { l ->
@@ -229,9 +239,8 @@ fun EditSheet(
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = title,
-            onValueChange = { title = it },
+            onValueChange = { title = it.replace("\n", "") },
             label = { Text("제목") },
-            singleLine = true,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         )
@@ -273,16 +282,15 @@ fun EditSheet(
                         }
                     }
                 }
-            } else {
-                SectionLabel("시작일 ~ 종료일 (하루면 종료일 비움)")
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { pickDate(ctx, LocalDate.parse(start)) { start = it.toString() } }) { Text(start) }
-                    Text("~")
-                    OutlinedButton(onClick = {
-                        pickDate(ctx, if (end.isBlank()) LocalDate.parse(start) else LocalDate.parse(end)) { end = it.toString() }
-                    }) { Text(if (end.isBlank()) "종료일 없음" else end) }
-                    if (end.isNotBlank()) TextButton(onClick = { end = "" }) { Text("지움") }
-                }
+            }
+            SectionLabel(if (repeat) "반복 기간 (종료일을 비우면 계속 반복)" else "시작일 ~ 종료일 (하루면 종료일 비움)")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { pickDate(ctx, LocalDate.parse(start)) { start = it.toString() } }) { Text(start) }
+                Text("~")
+                OutlinedButton(onClick = {
+                    pickDate(ctx, if (end.isBlank()) LocalDate.parse(start) else LocalDate.parse(end)) { end = it.toString() }
+                }) { Text(if (end.isBlank()) (if (repeat) "계속" else "종료일 없음") else end) }
+                if (end.isNotBlank()) TextButton(onClick = { end = "" }) { Text("지움") }
             }
         }
 
@@ -300,8 +308,7 @@ fun EditSheet(
                 Checkbox(checked = s.done, onCheckedChange = { subs[i] = subs[i].copy(done = it) })
                 OutlinedTextField(
                     value = s.text,
-                    onValueChange = { subs[i] = subs[i].copy(text = it) },
-                    singleLine = true,
+                    onValueChange = { subs[i] = subs[i].copy(text = it.replace("\n", "")) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 )
@@ -327,14 +334,20 @@ fun EditSheet(
 
         Spacer(Modifier.height(20.dp))
         val timeOk = time.isBlank() || Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(time)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 삭제는 왼쪽, 취소 · 저장은 오른쪽 (저장이 맨 오른쪽)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (ex != null) {
+                OutlinedButton(onClick = { confirmDelete = true }, shape = RoundedCornerShape(12.dp)) { Text("삭제") }
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onCancel) { Text("취소") }
+            Spacer(Modifier.width(8.dp))
             Button(
                 enabled = title.isNotBlank() && timeOk,
-                modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
                 onClick = {
                     val rep = repeat && unit != "NONE"
-                    val s = if (!rep && unit != "NONE") start else null
+                    val s = if (unit != "NONE") start else null
                     val e0 = if (s != null) end.takeIf { it.isNotBlank() } else null
                     val e = if (e0 != null && s != null && e0 < s) s else e0
                     val base = ex ?: Task(title = "")
@@ -358,9 +371,6 @@ fun EditSheet(
                     onDone()
                 }
             ) { Text("저장") }
-            if (ex != null) {
-                OutlinedButton(onClick = { confirmDelete = true }, shape = RoundedCornerShape(12.dp)) { Text("삭제") }
-            }
         }
     }
 
@@ -369,10 +379,10 @@ fun EditSheet(
             onDismissRequest = { confirmDelete = false },
             title = { Text("삭제할까요?") },
             text = { Text("'${ex.title}' 과(와) 메모, 완료 기록이 모두 지워져요.") },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("취소") } },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; onDelete(ex.id) }) { Text("삭제") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("취소") } }
+            }
         )
     }
 }
@@ -392,6 +402,9 @@ private fun SwitchRow(label: String, sub: String?, checked: Boolean, onChange: (
 fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, onRequestPerm: () -> Unit) {
     val ctx = LocalContext.current
     var enabled by remember { mutableStateOf(NotificationManagerCompat.from(ctx).areNotificationsEnabled()) }
+    var info by remember { mutableStateOf<String?>(null) }
+    val next by produceState("확인 중…", settings) { value = NotifScheduler.nextInfo(ctx) }
+    val exactOk = NotifScheduler.canExact(ctx)
 
     Column(Modifier.fillMaxWidth()) {
         Text("알림 설정", style = MaterialTheme.typography.titleLarge)
@@ -458,9 +471,12 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
                 }
             }
 
-            SectionLabel("시스템 알림")
+            SectionLabel("알림이 안 올 때 확인하기")
+            Text("다음 예약 알림: $next", fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
             Text(
-                if (enabled) "알림 권한: 허용됨" else "알림 권한: 꺼져 있어요",
+                (if (enabled) "알림 권한: 허용됨" else "알림 권한: 꺼져 있어요") + "\n" +
+                    (if (exactOk) "정확한 알람: 허용됨" else "정확한 알람: 허용 안 됨 (알림이 늦을 수 있어요)"),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.outline
             )
@@ -474,14 +490,42 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
                         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     ctx.startActivity(i)
-                }) { Text("시스템 설정 열기") }
+                }) { Text("시스템 알림 설정") }
             }
-            Spacer(Modifier.height(14.dp))
-            Button(
-                onClick = { Notifier.show(ctx, settings, "테스트 알림", "이렇게 알림이 와요", null, 9999) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            ) { Text("테스트 알림 보내기") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                if (!exactOk && Build.VERSION.SDK_INT >= 31) {
+                    OutlinedButton(onClick = {
+                        val i = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                            .setData(Uri.parse("package:" + ctx.packageName))
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        ctx.startActivity(i)
+                    }) { Text("정확한 알람 허용") }
+                }
+                OutlinedButton(onClick = {
+                    val i = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(i)
+                }) { Text("배터리 최적화") }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { Notifier.show(ctx, settings, "테스트 알림", "이렇게 알림이 와요", null, 9999) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("바로 테스트") }
+                Button(
+                    onClick = {
+                        NotifScheduler.scheduleTest(ctx)
+                        info = "10초 뒤에 알림이 와요. 앱을 닫고 기다려 보세요."
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("10초 뒤 테스트") }
+            }
+            if (info != null) {
+                Text(info ?: "", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            }
         }
     }
 }

@@ -53,10 +53,7 @@ fun MatrixScreen(
             .sortedWith(TIME_ORDER)
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text(
-            (if (settings.name.isNotBlank()) settings.name + "님의 " else "") + "아이젠하워 매트릭스",
-            style = MaterialTheme.typography.titleLarge
-        )
+        Text("홈", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
         ChipRow {
             listOf("" to "전체", "DAY" to "일", "WEEK" to "주", "MONTH" to "월", "TAG" to "태그").forEach { (v, l) ->
@@ -98,10 +95,10 @@ private fun Tile(p: Int, tasks: List<Task>, data: Data, modifier: Modifier, onCl
             .clickable(onClick = onClick)
             .padding(12.dp)
     ) {
-        val itemH = 40.dp
-        // 머리글 영역을 뺀 나머지에 들어갈 수 있는 개수만큼만 보여주고, 넘치면 "+n개"
-        val capacity = ((maxHeight - 26.dp) / itemH).toInt().coerceAtLeast(0)
-        val show = if (tasks.size > capacity) (capacity - 1).coerceAtLeast(0) else tasks.size
+        // 칸마다 최대 3개. 칸이 작으면 들어가는 만큼만 보여주고 나머지는 "+n개"
+        val itemH = 46.dp
+        val capacity = ((maxHeight - 26.dp - 20.dp) / itemH).toInt().coerceAtLeast(1)
+        val show = minOf(3, capacity, tasks.size)
         Column {
             Row(Modifier.fillMaxWidth().height(22.dp)) {
                 Text("$p. ${QUADRANTS[p - 1]}", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -109,12 +106,14 @@ private fun Tile(p: Int, tasks: List<Task>, data: Data, modifier: Modifier, onCl
             }
             Spacer(Modifier.height(4.dp))
             tasks.take(show).forEach { t ->
-                Column(Modifier.fillMaxWidth().height(itemH)) {
+                // 하위 작업 또는 메모는 한 줄만
+                val subLine = data.subsOf(t).firstOrNull { !it.done }?.let { "☐ " + it.text }
+                    ?: data.memosOf(t).firstOrNull()?.let { "📝 " + it.text }
+                Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                     Text(t.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val memo = data.memosOf(t).firstOrNull()?.text
-                    if (memo != null) {
+                    if (subLine != null) {
                         Text(
-                            memo.replace("\n", " "),
+                            subLine.replace("\n", " "),
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

@@ -56,11 +56,11 @@ fun SettingsScreen(vm: TodoViewModel, data: Data, settings: Settings, onNotif: (
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
-    var name by remember { mutableStateOf(settings.name) }
     var newName by remember { mutableStateOf("") }
     var newColor by remember { mutableStateOf(PALETTE[0]) }
     var colorFor by remember { mutableStateOf<Category?>(null) }
     var pickNew by remember { mutableStateOf(false) }
+    var pickTheme by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -86,21 +86,12 @@ fun SettingsScreen(vm: TodoViewModel, data: Data, settings: Settings, onNotif: (
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("설정", style = MaterialTheme.typography.titleLarge)
 
-        SectionLabel("이름")
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it; vm.updateSettings(false) { s -> s.copy(name = it) } },
-            singleLine = true,
-            placeholder = { Text("사용자 이름") },
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-
         SectionLabel("색상 테마")
         ChipRow {
             listOf("BLUE" to "화이트·블루", "BLACK" to "화이트·블랙", "YELLOW" to "화이트·노랑").forEach { (v, l) ->
                 AppChip(l, settings.theme == v) { vm.updateSettings { s -> s.copy(theme = v) } }
             }
+            AppChip("기타 색상 (RGB)", settings.theme == "CUSTOM", dotColor = settings.customColor) { pickTheme = true }
         }
 
         SectionLabel("카테고리")
@@ -121,8 +112,7 @@ fun SettingsScreen(vm: TodoViewModel, data: Data, settings: Settings, onNotif: (
             Box(Modifier.size(36.dp).clip(CircleShape).background(Color(newColor)).clickable { pickNew = true })
             OutlinedTextField(
                 value = newName,
-                onValueChange = { newName = it },
-                singleLine = true,
+                onValueChange = { newName = it.replace("\n", "") },
                 placeholder = { Text("새 카테고리") },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f)
@@ -162,15 +152,21 @@ fun SettingsScreen(vm: TodoViewModel, data: Data, settings: Settings, onNotif: (
         Spacer(Modifier.height(24.dp))
     }
 
+    if (pickTheme) {
+        RgbPickerDialog(settings.customColor, onDismiss = { pickTheme = false }) { c ->
+            vm.updateSettings { s -> s.copy(theme = "CUSTOM", customColor = c) }
+            pickTheme = false
+        }
+    }
     val target = colorFor
     if (target != null) {
-        ColorDialog(onDismiss = { colorFor = null }) { c ->
+        ColorDialog(target.color, onDismiss = { colorFor = null }) { c ->
             vm.updateCategory(target.copy(color = c))
             colorFor = null
         }
     }
     if (pickNew) {
-        ColorDialog(onDismiss = { pickNew = false }) { c ->
+        ColorDialog(newColor, onDismiss = { pickNew = false }) { c ->
             newColor = c
             pickNew = false
         }
@@ -181,6 +177,7 @@ fun SettingsScreen(vm: TodoViewModel, data: Data, settings: Settings, onNotif: (
             onDismissRequest = { pendingImport = null },
             title = { Text("불러올까요?") },
             text = { Text("현재 데이터가 백업 파일의 내용으로 모두 바뀌어요.") },
+            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("취소") } },
             confirmButton = {
                 TextButton(onClick = {
                     pendingImport = null
@@ -195,8 +192,7 @@ fun SettingsScreen(vm: TodoViewModel, data: Data, settings: Settings, onNotif: (
                         message = if (text != null && vm.importJson(text)) "불러오기를 마쳤어요" else "올바른 백업 파일이 아니에요"
                     }
                 }) { Text("불러오기") }
-            },
-            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("취소") } }
+            }
         )
     }
 }
@@ -212,8 +208,11 @@ private fun CategoryRow(cat: Category, canDelete: Boolean, onRename: (String) ->
         Box(Modifier.size(36.dp).clip(CircleShape).background(Color(cat.color)).clickable(onClick = onColor))
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it; if (it.isNotBlank()) onRename(it) },
-            singleLine = true,
+            onValueChange = {
+                val v = it.replace("\n", "")
+                name = v
+                if (v.isNotBlank()) onRename(v)
+            },
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.weight(1f)
         )
@@ -221,22 +220,29 @@ private fun CategoryRow(cat: Category, canDelete: Boolean, onRename: (String) ->
     }
 }
 
+/** 준비된 색 중에서 고르거나, RGB로 직접 고르는 창 */
 @Composable
-private fun ColorDialog(onDismiss: () -> Unit, onPick: (Long) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("색상 선택") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PALETTE.chunked(5).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { c ->
-                            Box(Modifier.size(40.dp).clip(CircleShape).background(Color(c)).clickable { onPick(c) })
+private fun ColorDialog(current: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    var rgb by remember { mutableStateOf(false) }
+    if (rgb) {
+        RgbPickerDialog(current, onDismiss = onDismiss, onPick = onPick)
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("색상 선택") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PALETTE.chunked(5).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { c ->
+                                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(c)).clickable { onPick(c) })
+                            }
                         }
                     }
                 }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } }
-    )
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+            confirmButton = { TextButton(onClick = { rgb = true }) { Text("RGB로 직접 선택") } }
+        )
+    }
 }

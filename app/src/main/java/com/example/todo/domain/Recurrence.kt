@@ -118,10 +118,13 @@ fun describeSchedule(t: Task): String {
         WEEKDAY_NAMES.filterIndexed { i, _ -> ((t.weekdays shr i) and 1) == 1 }.joinToString("·") + "요일"
     return when {
         t.unit == "NONE" -> "무기한 (반복·날짜 없음)"
-        t.isRepeat() -> when (t.unit) {
-            "MONTH" -> "매월 " + (if (t.dayOfMonth > 0) "${t.dayOfMonth}일" else "(매일 표시)") + " 반복"
-            "WEEK" -> "매주 $wd 반복"
-            else -> "매일 반복" + (if (t.weekdays != 0) " ($wd)" else "")
+        t.isRepeat() -> {
+            val base = when (t.unit) {
+                "MONTH" -> "매월 " + (if (t.dayOfMonth > 0) "${t.dayOfMonth}일" else "(매일 표시)") + " 반복"
+                "WEEK" -> "매주 $wd 반복"
+                else -> "매일 반복" + (if (t.weekdays != 0) " ($wd)" else "")
+            }
+            base + " · 기간 ${t.startDate ?: "처음"} ~ ${t.endDate ?: "계속"}"
         }
         else -> {
             val e = t.endDate

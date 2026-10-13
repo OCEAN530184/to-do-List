@@ -46,10 +46,10 @@ class WidgetConfigActivity : ComponentActivity() {
             finish()
             return
         }
-        val theme = SettingsStore(this).load().theme
+        val settings0 = SettingsStore(this).load()
         val dao = TodoDatabase.get(this).dao()
         setContent {
-            TodoTheme(theme) {
+            TodoTheme(settings0) {
                 val cats by dao.observeCategories().collectAsState(initial = emptyList())
                 var kind by remember { mutableStateOf(WidgetPrefs.getString(this@WidgetConfigActivity, "kind_$wid", "DAY")) }
                 var tag by remember { mutableStateOf(WidgetPrefs.getLong(this@WidgetConfigActivity, "tag_$wid", 0L)) }

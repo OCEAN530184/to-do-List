@@ -23,6 +23,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +69,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
         }
     }
 
-    val tabs = listOf("▦" to "매트릭스", "▤" to "캘린더", "☰" to "단위별", "⚙" to "설정")
+    val tabs = listOf("⌂" to "홈", "▤" to "캘린더", "☰" to "To-Do", "⚙" to "설정")
 
     Scaffold(
         containerColor = Color.White,
@@ -108,7 +109,8 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                     2 -> UnitsScreen(
                         data, today,
                         onOpen = { task, d -> routes = listOf(Route.Detail(task.id, d)) },
-                        onToggle = { task, d -> vm.toggle(task, d) }
+                        onToggle = { task, d -> vm.toggle(task, d) },
+                        onReorder = { vm.reorder(it) }
                     )
                     else -> SettingsScreen(vm, data, settings) { routes = listOf(Route.Notif) }
                 }
@@ -117,7 +119,10 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
     }
 
     if (routes.isNotEmpty()) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+      // 입력/설정 화면은 처음부터 끝까지 펼쳐진 채로 유지합니다.
+      val formMode = routes.last().let { it is Route.Edit || it is Route.Notif }
+      key(formMode) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = formMode)
         ModalBottomSheet(
             onDismissRequest = { routes = emptyList() },
             sheetState = sheetState,
@@ -175,6 +180,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                                     vm.deleteTask(id)
                                     routes = routes.filterNot { it is Route.Edit || (it is Route.Detail && it.taskId == id) }
                                 },
+                                onCancel = { routes = routes.dropLast(1) },
                                 onDone = { routes = routes.dropLast(1) }
                             )
                             Route.Notif -> NotifSheet(
@@ -187,5 +193,6 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                 }
             }
         }
+      }
     }
 }

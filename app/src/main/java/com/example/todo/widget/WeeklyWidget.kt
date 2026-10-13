@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,8 +57,12 @@ class WeeklyWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val snap = WidgetData.load(context)
-        provideContent { WeeklyContent(context, snap, widgetId) }
+        val initial = WidgetData.load(context)
+        provideContent {
+            val tick by WidgetBus.tick.collectAsState()
+            val snap by produceState(initial, tick) { value = WidgetData.load(context) }
+            WeeklyContent(context, snap, widgetId, tick)
+        }
     }
 }
 
@@ -80,12 +88,12 @@ fun WTaskRow(t: Task, data: Data, date: LocalDate, prefix: String = "") {
 }
 
 @Composable
-private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int) {
+private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val size = LocalSize.current
-    val col = appColors(s.settings.theme)
+    val col = appColors(s.settings)
     val accent = ColorProvider(col.accent)
     val today = LocalDate.now()
-    val offset = WidgetPrefs.getInt(ctx, "off_$widgetId", 0)
+    val offset = remember(tick) { WidgetPrefs.getInt(ctx, "off_$widgetId", 0) }
     val mon = monday(today).plusWeeks(offset.toLong())
     val data = s.data
     val open = actionStartActivity(

@@ -11,10 +11,10 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TodoDao {
     // tasks
-    @Query("SELECT * FROM tasks ORDER BY createdAt, id")
+    @Query("SELECT * FROM tasks ORDER BY createdAt DESC, id DESC")
     fun observeTasks(): Flow<List<Task>>
 
-    @Query("SELECT * FROM tasks ORDER BY createdAt, id")
+    @Query("SELECT * FROM tasks ORDER BY createdAt DESC, id DESC")
     suspend fun getTasks(): List<Task>
 
     @Query("SELECT * FROM tasks WHERE id = :id")
@@ -40,6 +40,9 @@ interface TodoDao {
 
     @Query("UPDATE tasks SET lastDoneAt = :time WHERE id = :taskId")
     suspend fun setLastDone(taskId: Long, time: Long)
+
+    @Query("UPDATE tasks SET createdAt = :value WHERE id = :id")
+    suspend fun setCreatedAt(id: Long, value: Long)
 
     @Query("UPDATE tasks SET categoryId = :to WHERE categoryId = :from")
     suspend fun moveCategory(from: Long, to: Long)

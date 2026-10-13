@@ -1,17 +1,15 @@
 package com.example.todo.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,7 +32,6 @@ import com.example.todo.data.Task
 import com.example.todo.domain.Data
 import com.example.todo.domain.QUADRANTS
 import com.example.todo.domain.WEEKDAY_NAMES
-import com.example.todo.domain.TIME_ORDER
 import com.example.todo.domain.monday
 import com.example.todo.domain.occursInRange
 import com.example.todo.domain.occursOn
@@ -45,7 +42,8 @@ fun UnitsScreen(
     data: Data,
     today: LocalDate,
     onOpen: (Task, LocalDate?) -> Unit,
-    onToggle: (Task, LocalDate) -> Unit
+    onToggle: (Task, LocalDate) -> Unit,
+    onReorder: (List<Task>) -> Unit
 ) {
     var sub by remember { mutableIntStateOf(0) }          // 0 우선순위, 1 태그, 2 날짜
     var completed by remember { mutableStateOf(false) }   // 우선순위/태그 탭: 할 일 / 완료한 일
@@ -53,25 +51,55 @@ fun UnitsScreen(
     var ref by remember { mutableStateOf(today) }
     var query by remember { mutableStateOf("") }
     var catFilter by remember { mutableStateOf<Long?>(null) }
-    var sort by remember { mutableStateOf("") }           // "", NAME, PRIO
+    var sort by remember { mutableStateOf("") }           // ""(등록순), NAME, PRIO
+    var showTools by remember { mutableStateOf(false) }
+
+    val toolsActive = query.isNotBlank() || catFilter != null || sort != ""
+    // 끌어서 순서 바꾸기는 "등록순"일 때만 (완료한 일 목록 제외)
+    val canDrag = sort == "" && !(sub < 2 && completed)
 
     fun view(list: List<Task>, ctx: LocalDate): List<Task> {
         var l = list.filter { t ->
             (query.isBlank() || t.title.contains(query, true) || data.memosOf(t).any { it.text.contains(query, true) }) &&
                 (catFilter == null || t.categoryId == catFilter)
         }
+        // 등록순 = data.tasks 의 기본 순서 (가장 나중에 등록/이동한 것이 위)
         l = when {
             sort == "NAME" -> l.sortedBy { it.title }
             sort == "PRIO" -> l.sortedBy { it.priority }
             sub < 2 && completed -> l.sortedByDescending { it.lastDoneAt }
-            else -> l.sortedWith(TIME_ORDER)
+            else -> l
         }
         return l.sortedBy { data.isDone(it, ctx) }   // 완료한 일은 뒤로 (안정 정렬)
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 16.dp)) {
-        Text("단위별", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("To-Do", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = { showTools = !showTools }) {
+                Text(if (showTools) "닫기" else if (toolsActive) "🔍 적용 중" else "🔍")
+            }
+        }
+        AnimatedVisibility(visible = showTools) {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.replace("\n", "") },
+                    placeholder = { Text("검색 (제목·메모)") },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                )
+                ChipRow {
+                    AppChip("모든 태그", catFilter == null) { catFilter = null }
+                    data.cats.forEach { c -> AppChip(c.name, catFilter == c.id, dotColor = c.color) { catFilter = c.id } }
+                }
+                ChipRow {
+                    listOf("" to "등록순", "NAME" to "이름순", "PRIO" to "우선순위순").forEach { (v, l) ->
+                        AppChip(l, sort == v) { sort = v }
+                    }
+                }
+            }
+        }
         ChipRow {
             listOf("우선순위", "태그", "날짜").forEachIndexed { i, l ->
                 AppChip(l, sub == i) { sub = i; completed = false }
@@ -81,23 +109,6 @@ fun UnitsScreen(
             ChipRow {
                 AppChip("할 일", !completed) { completed = false }
                 AppChip("완료한 일", completed) { completed = true }
-            }
-        }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("검색 (제목·메모)") },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-        )
-        ChipRow {
-            AppChip("모든 태그", catFilter == null) { catFilter = null }
-            data.cats.forEach { c -> AppChip(c.name, catFilter == c.id, dotColor = c.color) { catFilter = c.id } }
-        }
-        ChipRow {
-            listOf("" to "등록순", "NAME" to "이름순", "PRIO" to "우선순위순").forEach { (v, l) ->
-                AppChip(l, sort == v) { sort = v }
             }
         }
         if (sub == 2) {
@@ -126,11 +137,11 @@ fun UnitsScreen(
                 when (sub) {
                     0 -> (1..4).forEach { p ->
                         val l = view(data.tasks.filter { it.priority == p && data.isDone(it, today) == completed }, today)
-                        Group("$p. ${QUADRANTS[p - 1]}", "p$p", l, true, limits, null, data, today, onOpen, onToggle)
+                        Group("$p. ${QUADRANTS[p - 1]}", "p$p", l, true, limits, null, data, today, canDrag, onOpen, onToggle, onReorder)
                     }
                     1 -> data.cats.forEach { c ->
                         val l = view(data.tasks.filter { it.categoryId == c.id && data.isDone(it, today) == completed }, today)
-                        Group(c.name, "c${c.id}", l, true, limits, null, data, today, onOpen, onToggle)
+                        Group(c.name, "c${c.id}", l, true, limits, null, data, today, canDrag, onOpen, onToggle, onReorder)
                     }
                     else -> {
                         val first = ref.withDayOfMonth(1)
@@ -138,41 +149,33 @@ fun UnitsScreen(
                         val mon = monday(ref)
                         when (unit) {
                             "MONTH" -> Group(
-                                "월 단위",
-                                "m",
+                                "월 단위", "m",
                                 view(data.tasks.filter { it.unit == "MONTH" && it.occursInRange(first, last) }, ref),
-                                false, limits, ref, data, today, onOpen, onToggle
+                                false, limits, ref, data, today, canDrag, onOpen, onToggle, onReorder
                             )
                             "WEEK" -> Group(
-                                "주 단위",
-                                "w",
+                                "주 단위", "w",
                                 view(data.tasks.filter { it.unit == "WEEK" && it.occursInRange(mon, mon.plusDays(6)) }, ref),
-                                false, limits, ref, data, today, onOpen, onToggle
+                                false, limits, ref, data, today, canDrag, onOpen, onToggle, onReorder
                             )
                             "NONE" -> Group(
-                                "무기한",
-                                "n",
+                                "무기한", "n",
                                 view(data.tasks.filter { it.unit == "NONE" }, today),
-                                false, limits, null, data, today, onOpen, onToggle
+                                false, limits, null, data, today, canDrag, onOpen, onToggle, onReorder
                             )
                             else -> {
                                 listOf("DAY" to "오늘의 일", "WEEK" to "이번 주 할 일", "MONTH" to "이번 달 할 일").forEach { (u, title) ->
                                     Group(
-                                        title,
-                                        "d$u",
+                                        title, "d$u",
                                         view(data.tasks.filter { it.unit == u && it.occursOn(ref) }, ref),
-                                        false, limits, ref, data, today, onOpen, onToggle
+                                        false, limits, ref, data, today, canDrag, onOpen, onToggle, onReorder
                                     )
                                 }
                             }
                         }
                     }
                 }
-                val empty = when (sub) {
-                    0 -> data.tasks.none { data.isDone(it, today) == completed }
-                    1 -> data.tasks.none { data.isDone(it, today) == completed }
-                    else -> false
-                }
+                val empty = if (sub < 2) data.tasks.none { data.isDone(it, today) == completed } else false
                 if (empty) EmptyText(if (completed) "완료한 일이 없어요" else "할 일이 없어요")
             }
         }
@@ -204,8 +207,10 @@ private fun Group(
     date: LocalDate?,
     data: Data,
     today: LocalDate,
+    canDrag: Boolean,
     onOpen: (Task, LocalDate?) -> Unit,
-    onToggle: (Task, LocalDate) -> Unit
+    onToggle: (Task, LocalDate) -> Unit,
+    onReorder: (List<Task>) -> Unit
 ) {
     if (list.isEmpty()) return
     val lim = if (limited) (limits[key] ?: 6) else Int.MAX_VALUE
@@ -215,13 +220,12 @@ private fun Group(
         color = MaterialTheme.colorScheme.outline,
         modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)
     )
-    list.take(lim).forEach { t ->
+    ReorderColumn(items = list.take(lim), enabled = canDrag, onReorder = onReorder) { t ->
         TaskRow(
             t, data, date, today,
             onToggle = { onToggle(t, date ?: today) },
             onClick = { onOpen(t, date) }
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
     if (list.size > lim) {
         OutlinedButton(
