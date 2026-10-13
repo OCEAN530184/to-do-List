@@ -58,6 +58,11 @@ class UnitWidget : GlanceAppWidget() {
 @Composable
 private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val size = LocalSize.current
+    val w = size.width.value
+    val h = size.height.value
+    // 위젯이 커질수록 글자를 키우고 더 많은 할 일을 보여줍니다.
+    val scale = minOf(w / 170f, h / 110f).coerceIn(1f, 1.45f)
+    val fs = 12f * scale
     val col = appColors(s.settings)
     val today = LocalDate.now()
     val data = s.data
@@ -86,7 +91,7 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
         else -> "일 단위"
     }
     val withBadge = kind == "PRIO" || kind == "TAG"
-    val rows = ((size.height.value - 44f) / 28f).toInt().coerceAtLeast(1)
+    val rows = ((h - 40f * scale) / (26f * scale)).toInt().coerceAtLeast(1)
     val shown = if (items.size > rows) (rows - 1).coerceAtLeast(1) else items.size
     val open = actionStartActivity(
         Intent(ctx, MainActivity::class.java).apply {
@@ -101,16 +106,16 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
         Text(
             "$title  ${items.size}",
             modifier = GlanceModifier.clickable(open).padding(bottom = 4.dp),
-            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ColorProvider(col.accent))
+            style = TextStyle(fontSize = (fs + 1f).sp, fontWeight = FontWeight.Bold, color = ColorProvider(col.accent))
         )
         if (items.isEmpty()) {
-            Text("할 일이 없어요", style = TextStyle(fontSize = 12.sp, color = ColorProvider(Color(0xFF8A9099))))
+            Text("할 일이 없어요", style = TextStyle(fontSize = fs.sp, color = ColorProvider(Color(0xFF8A9099))))
         }
         items.take(shown).forEach { t ->
-            WTaskRow(t, data, today, if (withBadge) "${t.priority}  " else "")
+            WTaskRow(t, data, today, if (withBadge) "${t.priority}  " else "", fs)
         }
         if (items.size > shown) {
-            Text("+${items.size - shown}개 더", style = TextStyle(fontSize = 11.sp, color = ColorProvider(Color(0xFF8A9099))))
+            Text("+${items.size - shown}개 더", style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(Color(0xFF8A9099))))
         }
     }
 }

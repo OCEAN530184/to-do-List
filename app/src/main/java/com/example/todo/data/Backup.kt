@@ -24,6 +24,10 @@ object Backup {
         so.put("name", s.name)
         so.put("theme", s.theme)
         so.put("customColor", s.customColor)
+        so.put("bgColor", s.bgColor)
+        so.put("footerColor", s.footerColor)
+        so.put("buttonColor", s.buttonColor)
+        so.put("textColor", s.textColor)
         so.put("notifOn", s.notifOn)
         so.put("sound", s.sound)
         so.put("vibrate", s.vibrate)
@@ -118,6 +122,10 @@ object Backup {
             name = so.optString("name", d.name),
             theme = so.optString("theme", d.theme),
             customColor = so.optLong("customColor", d.customColor),
+            bgColor = so.optLong("bgColor", d.bgColor),
+            footerColor = so.optLong("footerColor", d.footerColor),
+            buttonColor = so.optLong("buttonColor", d.buttonColor),
+            textColor = so.optLong("textColor", d.textColor),
             notifOn = so.optBoolean("notifOn", d.notifOn),
             sound = so.optBoolean("sound", d.sound),
             vibrate = so.optBoolean("vibrate", d.vibrate),

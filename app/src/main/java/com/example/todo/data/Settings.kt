@@ -6,6 +6,10 @@ data class Settings(
     val name: String = "",
     val theme: String = "BLUE",
     val customColor: Long = 0xFF7DA3D6L,
+    val bgColor: Long = 0L,
+    val footerColor: Long = 0L,
+    val buttonColor: Long = 0L,
+    val textColor: Long = 0L,
     val notifOn: Boolean = true,
     val sound: Boolean = true,
     val vibrate: Boolean = true,
@@ -31,6 +35,10 @@ class SettingsStore(context: Context) {
             name = sp.getString("name", d.name) ?: d.name,
             theme = sp.getString("theme", d.theme) ?: d.theme,
             customColor = sp.getLong("customColor", d.customColor),
+            bgColor = sp.getLong("bgColor", d.bgColor),
+            footerColor = sp.getLong("footerColor", d.footerColor),
+            buttonColor = sp.getLong("buttonColor", d.buttonColor),
+            textColor = sp.getLong("textColor", d.textColor),
             notifOn = sp.getBoolean("notifOn", d.notifOn),
             sound = sp.getBoolean("sound", d.sound),
             vibrate = sp.getBoolean("vibrate", d.vibrate),
@@ -53,6 +61,10 @@ class SettingsStore(context: Context) {
             .putString("name", s.name)
             .putString("theme", s.theme)
             .putLong("customColor", s.customColor)
+            .putLong("bgColor", s.bgColor)
+            .putLong("footerColor", s.footerColor)
+            .putLong("buttonColor", s.buttonColor)
+            .putLong("textColor", s.textColor)
             .putBoolean("notifOn", s.notifOn)
             .putBoolean("sound", s.sound)
             .putBoolean("vibrate", s.vibrate)

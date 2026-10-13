@@ -80,7 +80,7 @@ fun AppChip(label: String, selected: Boolean, dotColor: Long? = null, onClick: (
         } else null,
         shape = RoundedCornerShape(10.dp),
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color(0xFFF2F4F6),
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
         ),

@@ -175,8 +175,6 @@ fun UnitsScreen(
                         }
                     }
                 }
-                val empty = if (sub < 2) data.tasks.none { data.isDone(it, today) == completed } else false
-                if (empty) EmptyText(if (completed) "완료한 일이 없어요" else "할 일이 없어요")
             }
         }
     }
@@ -212,7 +210,6 @@ private fun Group(
     onToggle: (Task, LocalDate) -> Unit,
     onReorder: (List<Task>) -> Unit
 ) {
-    if (list.isEmpty()) return
     val lim = if (limited) (limits[key] ?: 6) else Int.MAX_VALUE
     Text(
         "$title  ${list.size}",

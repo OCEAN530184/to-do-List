@@ -44,6 +44,8 @@ sealed interface Route {
     data class Detail(val taskId: Long, val date: LocalDate?) : Route
     data class Edit(val taskId: Long?, val priority: Int = 1, val date: LocalDate? = null) : Route
     data object Notif : Route
+    data object Colors : Route
+    data object Categories : Route
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,9 +74,9 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
     val tabs = listOf("⌂" to "홈", "▤" to "캘린더", "☰" to "To-Do", "⚙" to "설정")
 
     Scaffold(
-        containerColor = Color.White,
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = Color.White) {
+            NavigationBar(containerColor = appColors(settings).footer) {
                 tabs.forEachIndexed { i, (icon, label) ->
                     NavigationBarItem(
                         selected = tab == i,
@@ -112,7 +114,12 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                         onToggle = { task, d -> vm.toggle(task, d) },
                         onReorder = { vm.reorder(it) }
                     )
-                    else -> SettingsScreen(vm, data, settings) { routes = listOf(Route.Notif) }
+                    else -> SettingsScreen(
+                        vm, settings,
+                        onColors = { routes = listOf(Route.Colors) },
+                        onCategories = { routes = listOf(Route.Categories) },
+                        onNotif = { routes = listOf(Route.Notif) }
+                    )
                 }
             }
         }
@@ -120,13 +127,13 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
 
     if (routes.isNotEmpty()) {
       // 입력/설정 화면은 처음부터 끝까지 펼쳐진 채로 유지합니다.
-      val formMode = routes.last().let { it is Route.Edit || it is Route.Notif }
+      val formMode = routes.last().let { it is Route.Edit || it is Route.Notif || it is Route.Colors || it is Route.Categories }
       key(formMode) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = formMode)
         ModalBottomSheet(
             onDismissRequest = { routes = emptyList() },
             sheetState = sheetState,
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.background
         ) {
             Column(Modifier.fillMaxWidth().imePadding()) {
                 if (routes.size > 1) {
@@ -183,6 +190,8 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                                 onCancel = { routes = routes.dropLast(1) },
                                 onDone = { routes = routes.dropLast(1) }
                             )
+                            Route.Colors -> ColorSettingsSheet(vm, settings)
+                            Route.Categories -> CategorySettingsSheet(vm, data)
                             Route.Notif -> NotifSheet(
                                 settings,
                                 onChange = { f -> vm.updateSettings(true, f) },
