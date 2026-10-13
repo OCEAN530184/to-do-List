@@ -75,20 +75,20 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val weekStart = monday(today)
 
     val items: List<Task> = when (kind) {
-        "MONTH" -> data.sortedForDay(data.tasks.filter { it.unit == "MONTH" && it.occursInRange(monthStart, monthEnd) }, today)
-        "WEEK" -> data.sortedForDay(data.tasks.filter { it.unit == "WEEK" && it.occursInRange(weekStart, weekStart.plusDays(6)) }, today)
+        "MONTH" -> data.sortedForDay(data.tasks.filter { it.occursInRange(monthStart, monthEnd) }, today)
+        "WEEK" -> data.sortedForDay(data.tasks.filter { it.occursInRange(weekStart, weekStart.plusDays(6)) }, today)
         "NONE" -> data.sortedForDay(data.tasks.filter { it.unit == "NONE" }, today)
         "PRIO" -> data.tasks.filter { !data.isDone(it, today) }.sortedBy { it.priority }
         "TAG" -> data.tasks.filter { it.categoryId == tag?.id && !data.isDone(it, today) }.sortedBy { it.priority }
-        else -> data.sortedForDay(data.tasks.filter { it.unit == "DAY" && it.occursOn(today) }, today)
+        else -> data.sortedForDay(data.tasks.filter { it.occursOn(today) }, today)
     }
     val title = when (kind) {
-        "MONTH" -> "월 단위"
-        "WEEK" -> "주 단위"
+        "MONTH" -> "월간"
+        "WEEK" -> "주간"
         "NONE" -> "무기한"
         "PRIO" -> "우선순위"
         "TAG" -> "● ${tag?.name ?: "태그"}"
-        else -> "일 단위"
+        else -> "일간"
     }
     val withBadge = kind == "PRIO" || kind == "TAG"
     val rows = ((h - 40f * scale) / (26f * scale)).toInt().coerceAtLeast(1)

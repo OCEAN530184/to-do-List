@@ -149,13 +149,13 @@ fun UnitsScreen(
                         val mon = monday(ref)
                         when (unit) {
                             "MONTH" -> Group(
-                                "월 단위", "m",
-                                view(data.tasks.filter { it.unit == "MONTH" && it.occursInRange(first, last) }, ref),
+                                "월간 할 일", "m",
+                                view(data.tasks.filter { it.occursInRange(first, last) }, ref),
                                 false, limits, ref, data, today, canDrag, onOpen, onToggle, onReorder
                             )
                             "WEEK" -> Group(
-                                "주 단위", "w",
-                                view(data.tasks.filter { it.unit == "WEEK" && it.occursInRange(mon, mon.plusDays(6)) }, ref),
+                                "주간 할 일", "w",
+                                view(data.tasks.filter { it.occursInRange(mon, mon.plusDays(6)) }, ref),
                                 false, limits, ref, data, today, canDrag, onOpen, onToggle, onReorder
                             )
                             "NONE" -> Group(
@@ -163,15 +163,11 @@ fun UnitsScreen(
                                 view(data.tasks.filter { it.unit == "NONE" }, today),
                                 false, limits, null, data, today, canDrag, onOpen, onToggle, onReorder
                             )
-                            else -> {
-                                listOf("DAY" to "오늘의 일", "WEEK" to "이번 주 할 일", "MONTH" to "이번 달 할 일").forEach { (u, title) ->
-                                    Group(
-                                        title, "d$u",
-                                        view(data.tasks.filter { it.unit == u && it.occursOn(ref) }, ref),
-                                        false, limits, ref, data, today, canDrag, onOpen, onToggle, onReorder
-                                    )
-                                }
-                            }
+                            else -> Group(
+                                "일간 할 일", "d",
+                                view(data.tasks.filter { it.occursOn(ref) }, ref),
+                                false, limits, ref, data, today, canDrag, onOpen, onToggle, onReorder
+                            )
                         }
                     }
                 }

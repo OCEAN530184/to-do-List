@@ -1,6 +1,11 @@
 package com.example.todo.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,9 +48,6 @@ sealed interface Route {
     data class Day(val date: LocalDate) : Route
     data class Detail(val taskId: Long, val date: LocalDate?) : Route
     data class Edit(val taskId: Long?, val priority: Int = 1, val date: LocalDate? = null) : Route
-    data object Notif : Route
-    data object Colors : Route
-    data object Categories : Route
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,6 +59,8 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var routes by remember { mutableStateOf(listOf<Route>()) }
     var filter by remember { mutableStateOf(MatrixFilter()) }
+    var pageKey by remember { mutableStateOf("colors") }
+    var pageVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -73,6 +77,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
 
     val tabs = listOf("⌂" to "홈", "▤" to "캘린더", "☰" to "To-Do", "⚙" to "설정")
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -116,18 +121,55 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                     )
                     else -> SettingsScreen(
                         vm, settings,
-                        onColors = { routes = listOf(Route.Colors) },
-                        onCategories = { routes = listOf(Route.Categories) },
-                        onNotif = { routes = listOf(Route.Notif) }
+                        onColors = { pageKey = "colors"; pageVisible = true },
+                        onCategories = { pageKey = "categories"; pageVisible = true },
+                        onNotif = { pageKey = "notif"; pageVisible = true }
                     )
                 }
             }
         }
     }
 
+    // 설정의 색상/카테고리/알림은 하단 창이 아니라 새 화면으로 열립니다.
+    AnimatedVisibility(
+        visible = pageVisible,
+        enter = slideInHorizontally(initialOffsetX = { it }),
+        exit = slideOutHorizontally(targetOffsetX = { it })
+    ) {
+        BackHandler { pageVisible = false }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize()) {
+                TextButton(
+                    onClick = { pageVisible = false },
+                    modifier = Modifier.padding(start = 8.dp, top = 8.dp)
+                ) { Text("‹ 뒤로") }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 32.dp)
+                ) {
+                    when (pageKey) {
+                        "colors" -> ColorSettingsSheet(vm, settings)
+                        "categories" -> CategorySettingsSheet(vm, data)
+                        else -> NotifSheet(
+                            settings,
+                            onChange = { f -> vm.updateSettings(true, f) },
+                            onRequestPerm = onRequestPerm
+                        )
+                    }
+                }
+            }
+        }
+    }
+    }
+
     if (routes.isNotEmpty()) {
       // 입력/설정 화면은 처음부터 끝까지 펼쳐진 채로 유지합니다.
-      val formMode = routes.last().let { it is Route.Edit || it is Route.Notif || it is Route.Colors || it is Route.Categories }
+      val formMode = routes.last().let { it is Route.Edit }
       key(formMode) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = formMode)
         ModalBottomSheet(
@@ -189,13 +231,6 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                                 },
                                 onCancel = { routes = routes.dropLast(1) },
                                 onDone = { routes = routes.dropLast(1) }
-                            )
-                            Route.Colors -> ColorSettingsSheet(vm, settings)
-                            Route.Categories -> CategorySettingsSheet(vm, data)
-                            Route.Notif -> NotifSheet(
-                                settings,
-                                onChange = { f -> vm.updateSettings(true, f) },
-                                onRequestPerm = onRequestPerm
                             )
                         }
                     }
