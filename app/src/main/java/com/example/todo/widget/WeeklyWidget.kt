@@ -70,7 +70,10 @@ private val INK = Color(0xFF25282C)
 private val MUTED = Color(0xFF8A9099)
 
 @Composable
-fun WTaskRow(t: Task, data: Data, date: LocalDate, prefix: String = "", fontSize: Float = 12f) {
+fun WTaskRow(
+    t: Task, data: Data, date: LocalDate, prefix: String = "", fontSize: Float = 12f,
+    ink: Color = INK, muted: Color = MUTED
+) {
     val done = data.isDone(t, date)
     CheckBox(
         checked = done,
@@ -80,7 +83,7 @@ fun WTaskRow(t: Task, data: Data, date: LocalDate, prefix: String = "", fontSize
         text = prefix + t.title,
         style = TextStyle(
             fontSize = fontSize.sp,
-            color = ColorProvider(if (done) MUTED else INK),
+            color = ColorProvider(if (done) muted else ink),
             textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None
         ),
         modifier = GlanceModifier.fillMaxWidth()
@@ -97,6 +100,8 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val fs = 12f * scale
     val col = appColors(s.settings)
     val accent = ColorProvider(col.accent)
+    val ink = col.text
+    val muted = col.text.copy(alpha = 0.55f)
     val today = LocalDate.now()
     val offset = remember(tick) { WidgetPrefs.getInt(ctx, "off_$widgetId", 0) }
     val mon = monday(today).plusWeeks(offset.toLong())
@@ -113,14 +118,14 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     fun dayTasks(d: LocalDate): List<Task> = data.sortedForDay(data.tasks.filter { it.occursOn(d) }, d)
 
     Column(
-        GlanceModifier.fillMaxSize().background(ColorProvider(Color.White)).cornerRadius(22.dp).padding(10.dp)
+        GlanceModifier.fillMaxSize().background(ColorProvider(col.bg)).cornerRadius(22.dp).padding(10.dp)
     ) {
         if (wide) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${mon.monthValue}/${mon.dayOfMonth} ~ ${mon.plusDays(6).monthValue}/${mon.plusDays(6).dayOfMonth}",
                     modifier = GlanceModifier.clickable(open),
-                    style = TextStyle(fontSize = (fs + 1f).sp, fontWeight = FontWeight.Bold, color = ColorProvider(INK))
+                    style = TextStyle(fontSize = (fs + 1f).sp, fontWeight = FontWeight.Bold, color = ColorProvider(ink))
                 )
                 Spacer(GlanceModifier.defaultWeight())
                 Text(
@@ -142,7 +147,7 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
             Text(
                 "오늘 ${today.monthValue}/${today.dayOfMonth}",
                 modifier = GlanceModifier.clickable(open),
-                style = TextStyle(fontSize = (fs + 1f).sp, fontWeight = FontWeight.Bold, color = ColorProvider(INK))
+                style = TextStyle(fontSize = (fs + 1f).sp, fontWeight = FontWeight.Bold, color = ColorProvider(ink))
             )
         }
 
@@ -162,7 +167,7 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
                         style = TextStyle(
                             fontSize = fs.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isToday) accent else ColorProvider(INK)
+                            color = if (isToday) accent else ColorProvider(ink)
                         )
                     )
                     Text(
@@ -170,7 +175,7 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
                             (if (data.isDone(it, d)) "✓" else "·") + it.title
                         } + (if (list.size > maxTitles) "  +${list.size - maxTitles}" else ""),
                         maxLines = lines,
-                        style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(if (list.isEmpty()) MUTED else INK))
+                        style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(if (list.isEmpty()) muted else ink))
                     )
                 }
             }
@@ -181,13 +186,13 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
                     val d = mon.plusDays(i.toLong())
                     val n = dayTasks(d).size
                     Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(WEEKDAY_NAMES[i], style = TextStyle(fontSize = (fs - 2f).sp, color = ColorProvider(MUTED)))
+                        Text(WEEKDAY_NAMES[i], style = TextStyle(fontSize = (fs - 2f).sp, color = ColorProvider(muted)))
                         Text(
                             "${d.dayOfMonth}",
                             style = TextStyle(
                                 fontSize = (fs + 1f).sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (d == today) accent else ColorProvider(INK)
+                                color = if (d == today) accent else ColorProvider(ink)
                             )
                         )
                         Text(
@@ -201,16 +206,16 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
             val list = dayTasks(base)
             val n = ((h - 44f * scale - 52f * scale) / (26f * scale)).toInt().coerceAtLeast(1)
             val shown = if (list.size > n) (n - 1).coerceAtLeast(1) else list.size
-            list.take(shown).forEach { WTaskRow(it, data, base, "", fs) }
-            if (list.size > shown) Text("+${list.size - shown}개", style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(MUTED)))
+            list.take(shown).forEach { WTaskRow(it, data, base, "", fs, ink, muted) }
+            if (list.size > shown) Text("+${list.size - shown}개", style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(muted)))
         } else {
             // 작은 크기: 오늘 할 일
             val list = dayTasks(today)
-            if (list.isEmpty()) Text("할 일이 없어요", style = TextStyle(fontSize = fs.sp, color = ColorProvider(MUTED)))
+            if (list.isEmpty()) Text("할 일이 없어요", style = TextStyle(fontSize = fs.sp, color = ColorProvider(muted)))
             val n = ((h - 40f * scale) / (26f * scale)).toInt().coerceAtLeast(1)
             val shown = if (list.size > n) (n - 1).coerceAtLeast(1) else list.size
-            list.take(shown).forEach { WTaskRow(it, data, today, "", fs) }
-            if (list.size > shown) Text("+${list.size - shown}개", style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(MUTED)))
+            list.take(shown).forEach { WTaskRow(it, data, today, "", fs, ink, muted) }
+            if (list.size > shown) Text("+${list.size - shown}개", style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(muted)))
         }
     }
 }

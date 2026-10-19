@@ -210,7 +210,7 @@ private fun WeekTaskCard(t: Task, d: LocalDate, data: Data, onTask: (Task, Local
             .padding(bottom = 3.dp)
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.White.copy(alpha = 0.7f))
             .clickable { onTask(t, d) }
     ) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(Color(data.cat(t.categoryId)?.color ?: 0xFFCCCCCCL)))

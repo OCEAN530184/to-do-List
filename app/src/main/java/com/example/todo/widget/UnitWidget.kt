@@ -78,8 +78,8 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
         "MONTH" -> data.sortedForDay(data.tasks.filter { it.occursInRange(monthStart, monthEnd) }, today)
         "WEEK" -> data.sortedForDay(data.tasks.filter { it.occursInRange(weekStart, weekStart.plusDays(6)) }, today)
         "NONE" -> data.sortedForDay(data.tasks.filter { it.unit == "NONE" }, today)
-        "PRIO" -> data.tasks.filter { !data.isDone(it, today) }.sortedBy { it.priority }
-        "TAG" -> data.tasks.filter { it.categoryId == tag?.id && !data.isDone(it, today) }.sortedBy { it.priority }
+        "PRIO" -> data.tasks.filter { !data.isDone(it, today) }.sortedBy { if (it.priority == 0) 5 else it.priority }
+        "TAG" -> data.tasks.filter { it.categoryId == tag?.id && !data.isDone(it, today) }.sortedBy { if (it.priority == 0) 5 else it.priority }
         else -> data.sortedForDay(data.tasks.filter { it.occursOn(today) }, today)
     }
     val title = when (kind) {
@@ -101,7 +101,7 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     )
 
     Column(
-        GlanceModifier.fillMaxSize().background(ColorProvider(Color.White)).cornerRadius(22.dp).padding(10.dp)
+        GlanceModifier.fillMaxSize().background(ColorProvider(col.bg)).cornerRadius(22.dp).padding(10.dp)
     ) {
         Text(
             "$title  ${items.size}",
@@ -109,13 +109,13 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
             style = TextStyle(fontSize = (fs + 1f).sp, fontWeight = FontWeight.Bold, color = ColorProvider(col.accent))
         )
         if (items.isEmpty()) {
-            Text("할 일이 없어요", style = TextStyle(fontSize = fs.sp, color = ColorProvider(Color(0xFF8A9099))))
+            Text("할 일이 없어요", style = TextStyle(fontSize = fs.sp, color = ColorProvider(col.text.copy(alpha = 0.55f))))
         }
         items.take(shown).forEach { t ->
-            WTaskRow(t, data, today, if (withBadge) "${t.priority}  " else "", fs)
+            WTaskRow(t, data, today, if (withBadge) (if (t.priority == 0) "-" else "${t.priority}") + "  " else "", fs, col.text, col.text.copy(alpha = 0.55f))
         }
         if (items.size > shown) {
-            Text("+${items.size - shown}개 더", style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(Color(0xFF8A9099))))
+            Text("+${items.size - shown}개 더", style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(col.text.copy(alpha = 0.55f))))
         }
     }
 }

@@ -15,7 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,23 +70,23 @@ fun SettingsScreen(
         Text("설정", style = MaterialTheme.typography.titleLarge)
 
         SectionLabel("색상")
-        OutlinedButton(onClick = onColors, shape = RoundedCornerShape(12.dp)) { Text("색상 설정") }
+        Button(onClick = onColors, shape = RoundedCornerShape(12.dp)) { Text("색상 설정") }
 
         SectionLabel("카테고리")
-        OutlinedButton(onClick = onCategories, shape = RoundedCornerShape(12.dp)) { Text("카테고리 설정") }
+        Button(onClick = onCategories, shape = RoundedCornerShape(12.dp)) { Text("카테고리 설정") }
 
         SectionLabel("데이터")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { exportLauncher.launch("todo-backup.json") }, shape = RoundedCornerShape(12.dp)) {
+            Button(onClick = { exportLauncher.launch("todo-backup.json") }, shape = RoundedCornerShape(12.dp)) {
                 Text("백업")
             }
-            OutlinedButton(onClick = { importLauncher.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(12.dp)) {
+            Button(onClick = { importLauncher.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(12.dp)) {
                 Text("불러오기")
             }
         }
 
         SectionLabel("알림")
-        OutlinedButton(onClick = onNotif, shape = RoundedCornerShape(12.dp)) { Text("알림 설정") }
+        Button(onClick = onNotif, shape = RoundedCornerShape(12.dp)) { Text("알림 설정") }
 
         if (message != null) {
             Spacer(Modifier.height(12.dp))
@@ -101,9 +101,9 @@ fun SettingsScreen(
             onDismissRequest = { pendingImport = null },
             title = { Text("불러올까요?") },
             text = { Text("현재 데이터가 백업 파일의 내용으로 모두 바뀌어요.") },
-            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("취소") } },
+            dismissButton = { CancelButton(onClick = { pendingImport = null }) },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     pendingImport = null
                     scope.launch {
                         val text = withContext(Dispatchers.IO) {

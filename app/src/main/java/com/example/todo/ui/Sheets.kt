@@ -136,7 +136,7 @@ fun DetailSheet(
             color = if (done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
         )
         Text(
-            listOfNotNull(cat?.name, "${task.priority}. ${QUADRANTS[task.priority - 1]}", "${task.unitLabel()} 단위")
+            listOfNotNull(cat?.name, (if (task.priority in 1..4) "${task.priority}. ${QUADRANTS[task.priority - 1]}" else "우선순위 없음"), "${task.unitLabel()} 단위")
                 .joinToString(" · "),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.outline
@@ -208,8 +208,14 @@ fun EditSheet(
     var catId by remember { mutableLongStateOf(ex?.categoryId ?: data.cats.firstOrNull()?.id ?: 1L) }
     var unit by remember { mutableStateOf(ex?.unit ?: "DAY") }
     var repeat by remember { mutableStateOf(ex != null && ex.mode == "REPEAT") }
-    var weekdays by remember { mutableIntStateOf(ex?.weekdays ?: 0) }
-    var dom by remember { mutableStateOf(if (ex != null && ex.dayOfMonth > 0) ex.dayOfMonth.toString() else "") }
+    var weekdays by remember { mutableIntStateOf(if (ex != null && ex.unit != "MONTH") ex.weekdays else 0) }
+    var monthDays by remember {
+        mutableIntStateOf(
+            if (ex != null && ex.unit == "MONTH") {
+                if (ex.weekdays != 0) ex.weekdays else if (ex.dayOfMonth > 0) (1 shl (ex.dayOfMonth - 1)) else 0
+            } else 0
+        )
+    }
     // 날짜 지정과 반복 모두 "기간"(시작일~종료일)을 가집니다. 기존 반복 할 일은 등록일을 시작일로 봅니다.
     var start by remember {
         mutableStateOf(
@@ -245,8 +251,11 @@ fun EditSheet(
             modifier = Modifier.fillMaxWidth()
         )
 
-        SectionLabel("우선순위")
-        ChipRow { (1..4).forEach { p -> AppChip("$p. ${QUADRANTS[p - 1]}", priority == p) { priority = p } } }
+        SectionLabel("우선순위 (선택)")
+        ChipRow {
+            AppChip("선택 안 함", priority == 0) { priority = 0 }
+            (1..4).forEach { p -> AppChip("$p. ${QUADRANTS[p - 1]}", priority == p) { priority = p } }
+        }
 
         SectionLabel("카테고리")
         ChipRow { data.cats.forEach { c -> AppChip(c.name, catId == c.id, dotColor = c.color) { catId = c.id } } }
@@ -266,14 +275,8 @@ fun EditSheet(
             }
             if (repeat) {
                 if (unit == "MONTH") {
-                    OutlinedTextField(
-                        value = dom,
-                        onValueChange = { dom = it.filter(Char::isDigit).take(2) },
-                        label = { Text("매월 며칠 (비우면 매일 표시)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                    )
+                    SectionLabel("매월 며칠 (여러 날 선택 가능, 선택 없으면 매일)")
+                    DayGrid(monthDays) { day -> monthDays = monthDays xor (1 shl (day - 1)) }
                 } else {
                     SectionLabel("요일 (선택 없으면 매일)")
                     ChipRow {
@@ -340,7 +343,7 @@ fun EditSheet(
                 OutlinedButton(onClick = { confirmDelete = true }, shape = RoundedCornerShape(12.dp)) { Text("삭제") }
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onCancel) { Text("취소") }
+            CancelButton(onClick = onCancel)
             Spacer(Modifier.width(8.dp))
             Button(
                 enabled = title.isNotBlank() && timeOk,
@@ -357,8 +360,8 @@ fun EditSheet(
                         categoryId = catId,
                         unit = unit,
                         mode = if (rep) "REPEAT" else "DATE",
-                        weekdays = if (rep && unit != "MONTH") weekdays else 0,
-                        dayOfMonth = if (rep && unit == "MONTH") (dom.toIntOrNull() ?: 0).coerceIn(0, 31) else 0,
+                        weekdays = if (rep && unit == "MONTH") monthDays else if (rep) weekdays else 0,
+                        dayOfMonth = 0,
                         startDate = s,
                         endDate = e,
                         time = time.ifBlank { null }
@@ -379,9 +382,9 @@ fun EditSheet(
             onDismissRequest = { confirmDelete = false },
             title = { Text("삭제할까요?") },
             text = { Text("'${ex.title}' 과(와) 메모, 완료 기록이 모두 지워져요.") },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("취소") } },
+            dismissButton = { CancelButton(onClick = { confirmDelete = false }) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete(ex.id) }) { Text("삭제") }
+                Button(onClick = { confirmDelete = false; onDelete(ex.id) }, shape = RoundedCornerShape(12.dp)) { Text("삭제") }
             }
         )
     }
@@ -446,13 +449,13 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
             SectionLabel("요약 알림")
             SwitchRow("아침 요약", "오늘 할 일 개수를 알려줘요", settings.morningOn) { v -> onChange { it.copy(morningOn = v) } }
             if (settings.morningOn) {
-                OutlinedButton(onClick = { pickTime(ctx, settings.morningTime) { t -> onChange { it.copy(morningTime = t) } } }) {
+                Button(onClick = { pickTime(ctx, settings.morningTime) { t -> onChange { it.copy(morningTime = t) } } }) {
                     Text(settings.morningTime)
                 }
             }
             SwitchRow("저녁 리마인더", "아직 못 한 할 일이 있으면 알려줘요", settings.eveningOn) { v -> onChange { it.copy(eveningOn = v) } }
             if (settings.eveningOn) {
-                OutlinedButton(onClick = { pickTime(ctx, settings.eveningTime) { t -> onChange { it.copy(eveningTime = t) } } }) {
+                Button(onClick = { pickTime(ctx, settings.eveningTime) { t -> onChange { it.copy(eveningTime = t) } } }) {
                     Text(settings.eveningTime)
                 }
             }
@@ -461,11 +464,11 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
             SwitchRow("방해 금지 시간", "이 시간에는 알림을 보내지 않아요", settings.dndOn) { v -> onChange { it.copy(dndOn = v) } }
             if (settings.dndOn) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickTime(ctx, settings.dndStart) { t -> onChange { it.copy(dndStart = t) } } }) {
+                    Button(onClick = { pickTime(ctx, settings.dndStart) { t -> onChange { it.copy(dndStart = t) } } }) {
                         Text(settings.dndStart)
                     }
                     Text("~")
-                    OutlinedButton(onClick = { pickTime(ctx, settings.dndEnd) { t -> onChange { it.copy(dndEnd = t) } } }) {
+                    Button(onClick = { pickTime(ctx, settings.dndEnd) { t -> onChange { it.copy(dndEnd = t) } } }) {
                         Text(settings.dndEnd)
                     }
                 }
@@ -481,11 +484,11 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
                 color = MaterialTheme.colorScheme.outline
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                OutlinedButton(onClick = {
+                Button(onClick = {
                     onRequestPerm()
                     enabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
                 }) { Text("권한 요청") }
-                OutlinedButton(onClick = {
+                Button(onClick = {
                     val i = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -494,14 +497,14 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                 if (!exactOk && Build.VERSION.SDK_INT >= 31) {
-                    OutlinedButton(onClick = {
+                    Button(onClick = {
                         val i = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
                             .setData(Uri.parse("package:" + ctx.packageName))
                         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         ctx.startActivity(i)
                     }) { Text("정확한 알람 허용") }
                 }
-                OutlinedButton(onClick = {
+                Button(onClick = {
                     val i = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     ctx.startActivity(i)
@@ -509,7 +512,7 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                Button(
                     onClick = { Notifier.show(ctx, settings, "테스트 알림", "이렇게 알림이 와요", null, 9999) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)

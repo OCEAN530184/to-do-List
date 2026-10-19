@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -344,11 +346,58 @@ fun RgbPickerDialog(initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+        dismissButton = { CancelButton(onClick = onDismiss) },
         confirmButton = {
-            TextButton(onClick = {
+            Button(onClick = {
                 onPick(0xFF000000L or (r.toLong() shl 16) or (g.toLong() shl 8) or b.toLong())
             }) { Text("저장") }
         }
     )
+}
+
+
+/** 취소 버튼: 초록(포인트 색) 배경 + 흰 글씨 */
+@Composable
+fun CancelButton(text: String = "취소", onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.secondary,
+            contentColor = MaterialTheme.colorScheme.onSecondary
+        )
+    ) { Text(text) }
+}
+
+/** 1~31일 중 여러 날을 고르는 격자. mask 의 bit0 = 1일 */
+@Composable
+fun DayGrid(mask: Int, onToggle: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (r in 0 until 5) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (c in 0..6) {
+                    val day = r * 7 + c + 1
+                    if (day <= 31) {
+                        val on = ((mask shr (day - 1)) and 1) == 1
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { onToggle(day) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "$day",
+                                fontSize = 13.sp,
+                                color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.size(38.dp))
+                    }
+                }
+            }
+        }
+    }
 }

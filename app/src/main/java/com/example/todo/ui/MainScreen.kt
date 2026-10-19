@@ -3,6 +3,9 @@ package com.example.todo.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material3.Surface
@@ -86,6 +89,11 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                     NavigationBarItem(
                         selected = tab == i,
                         onClick = { tab = i },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                        ),
                         icon = { Text(icon, fontSize = 18.sp) },
                         label = { Text(label, fontSize = 11.sp) }
                     )
@@ -94,14 +102,21 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { routes = listOf(Route.Edit(null, 1, today)) },
+                onClick = { routes = listOf(Route.Edit(null, 0, today)) },
                 shape = RoundedCornerShape(16.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ) { Text("+", fontSize = 26.sp) }
         }
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
+        Box(
+            Modifier
+                .padding(pad)
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(appColors(settings).window)
+        ) {
             Crossfade(targetState = tab, label = "tab") { t ->
                 when (t) {
                     0 -> MatrixScreen(
@@ -147,10 +162,14 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .padding(horizontal = 10.dp)
+                        .padding(bottom = 10.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(appColors(settings).window)
                         .verticalScroll(rememberScrollState())
                         .imePadding()
-                        .padding(horizontal = 18.dp)
-                        .padding(bottom = 32.dp)
+                        .padding(18.dp)
+                        .padding(bottom = 24.dp)
                 ) {
                     when (pageKey) {
                         "colors" -> ColorSettingsSheet(vm, settings)
@@ -175,7 +194,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
         ModalBottomSheet(
             onDismissRequest = { routes = emptyList() },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.background
+            containerColor = appColors(settings).windowSolid
         ) {
             Column(Modifier.fillMaxWidth().imePadding()) {
                 if (routes.size > 1) {
@@ -203,7 +222,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                                 r.date, data, today,
                                 onOpen = { routes = routes + Route.Detail(it.id, r.date) },
                                 onToggle = { vm.toggle(it, r.date) },
-                                onAdd = { routes = routes + Route.Edit(null, 1, r.date) }
+                                onAdd = { routes = routes + Route.Edit(null, 0, r.date) }
                             )
                             is Route.Detail -> {
                                 val t = data.tasks.firstOrNull { it.id == r.taskId }

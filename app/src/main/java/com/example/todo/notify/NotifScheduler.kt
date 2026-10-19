@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import com.example.todo.data.Settings
 import com.example.todo.data.SettingsStore
+import com.example.todo.data.Task
 import com.example.todo.data.TodoDatabase
 import com.example.todo.data.loadData
 import com.example.todo.domain.Data
@@ -26,6 +27,10 @@ object NotifScheduler {
 
     data class Ev(val at: Long, val key: String, val kind: String, val taskId: Long, val date: LocalDate, val n: Int)
 
+    /** 우선순위 없음(0)은 "모든 우선순위"일 때만 알림 대상 */
+    private fun passes(t: Task, s: Settings): Boolean =
+        if (t.priority == 0) s.minPriority >= 4 else t.priority <= s.minPriority
+
     private fun millis(dt: LocalDateTime): Long = dt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     private fun parseTime(s: String, fallback: LocalTime): LocalTime =
@@ -38,7 +43,7 @@ object NotifScheduler {
             val date = today.plusDays(off.toLong())
             for (t in data.tasks) {
                 val time = t.time ?: continue
-                if (t.priority > s.minPriority || !t.occursOn(date) || data.isDone(t, date)) continue
+                if (!passes(t, s) || !t.occursOn(date) || data.isDone(t, date)) continue
                 val base = LocalDateTime.of(date, parseTime(time, LocalTime.of(9, 0))).minusMinutes(s.lead.toLong())
                 out.add(Ev(millis(base), "T|${t.id}|$date|0", "TASK", t.id, date, 0))
                 if (s.snooze > 0) {
@@ -177,7 +182,7 @@ object NotifScheduler {
                 }
                 "AM", "PM" -> {
                     val list = data.tasks.filter {
-                        it.priority <= s.minPriority && it.occursOn(ev.date) && !data.isDone(it, ev.date)
+                        passes(it, s) && it.occursOn(ev.date) && !data.isDone(it, ev.date)
                     }
                     if (list.isEmpty()) continue
                     val names = list.take(3).joinToString(", ") { it.title } +

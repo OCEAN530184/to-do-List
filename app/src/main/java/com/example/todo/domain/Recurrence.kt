@@ -31,7 +31,9 @@ fun Task.occursOn(d: LocalDate): Boolean {
     endDate?.takeIf { it.isNotBlank() }?.let { if (d.isAfter(LocalDate.parse(it))) return false }
 
     return if (unit == "MONTH") {
-        dayOfMonth == 0 || d.dayOfMonth == dayOfMonth
+        // 여러 날짜는 weekdays 에 비트(1일=bit0)로 저장합니다. 예전 데이터는 dayOfMonth 한 개.
+        if (weekdays != 0) ((weekdays shr (d.dayOfMonth - 1)) and 1) == 1
+        else dayOfMonth == 0 || d.dayOfMonth == dayOfMonth
     } else {
         weekdays == 0 || ((weekdays shr (d.dayOfWeek.value - 1)) and 1) == 1
     }
@@ -120,7 +122,14 @@ fun describeSchedule(t: Task): String {
         t.unit == "NONE" -> "무기한 (반복·날짜 없음)"
         t.isRepeat() -> {
             val base = when (t.unit) {
-                "MONTH" -> "매월 " + (if (t.dayOfMonth > 0) "${t.dayOfMonth}일" else "(매일 표시)") + " 반복"
+                "MONTH" -> {
+                    val days = (1..31).filter { ((t.weekdays shr (it - 1)) and 1) == 1 }
+                    "매월 " + (
+                        if (days.isNotEmpty()) days.joinToString("·") + "일"
+                        else if (t.dayOfMonth > 0) "${t.dayOfMonth}일"
+                        else "(매일 표시)"
+                    ) + " 반복"
+                }
                 "WEEK" -> "매주 $wd 반복"
                 else -> "매일 반복" + (if (t.weekdays != 0) " ($wd)" else "")
             }

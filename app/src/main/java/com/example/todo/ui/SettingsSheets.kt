@@ -70,7 +70,7 @@ private fun ColorRow(label: String, color: Color, isSet: Boolean, onEdit: () -> 
             )
         }
         if (isSet) TextButton(onClick = onReset) { Text("기본값") }
-        OutlinedButton(onClick = onEdit, shape = RoundedCornerShape(12.dp)) { Text("변경") }
+        Button(onClick = onEdit, shape = RoundedCornerShape(12.dp)) { Text("변경") }
     }
 }
 
@@ -80,17 +80,17 @@ fun ColorSettingsSheet(vm: TodoViewModel, settings: Settings) {
     var editing by remember { mutableStateOf<String?>(null) }
     val c = appColors(settings)
     val noOverride = settings.bgColor == 0L && settings.footerColor == 0L &&
-        settings.buttonColor == 0L && settings.textColor == 0L
+        settings.buttonColor == 0L && settings.textColor == 0L && settings.pointColor == 0L
 
     Column(Modifier.fillMaxWidth()) {
         Text("색상 설정", style = MaterialTheme.typography.titleLarge)
 
         SectionLabel("테마 (고르면 아래 색상이 기본값으로 돌아가요)")
         ChipRow {
-            listOf("BLUE" to "화이트·블루", "BLACK" to "화이트·블랙", "YELLOW" to "화이트·노랑").forEach { (v, l) ->
+            listOf("TOMATO" to "토마토 가든", "BLUE" to "화이트·블루", "BLACK" to "화이트·블랙", "YELLOW" to "화이트·노랑").forEach { (v, l) ->
                 AppChip(l, settings.theme == v && noOverride) {
                     vm.updateSettings { s ->
-                        s.copy(theme = v, bgColor = 0L, footerColor = 0L, buttonColor = 0L, textColor = 0L)
+                        s.copy(theme = v, bgColor = 0L, footerColor = 0L, buttonColor = 0L, textColor = 0L, pointColor = 0L)
                     }
                 }
             }
@@ -109,11 +109,14 @@ fun ColorSettingsSheet(vm: TodoViewModel, settings: Settings) {
         ColorRow("글자 색", c.text, settings.textColor != 0L, { editing = "text" }) {
             vm.updateSettings { it.copy(textColor = 0L) }
         }
+        ColorRow("포인트 색 (취소 버튼)", c.point, settings.pointColor != 0L, { editing = "point" }) {
+            vm.updateSettings { it.copy(pointColor = 0L) }
+        }
 
         Spacer(Modifier.height(16.dp))
-        OutlinedButton(
+        Button(
             onClick = {
-                vm.updateSettings { it.copy(bgColor = 0L, footerColor = 0L, buttonColor = 0L, textColor = 0L) }
+                vm.updateSettings { it.copy(bgColor = 0L, footerColor = 0L, buttonColor = 0L, textColor = 0L, pointColor = 0L) }
             },
             shape = RoundedCornerShape(12.dp)
         ) { Text("모두 기본값으로") }
@@ -125,6 +128,7 @@ fun ColorSettingsSheet(vm: TodoViewModel, settings: Settings) {
             "bg" -> c.bg
             "footer" -> c.footer
             "button" -> c.accent
+            "point" -> c.point
             else -> c.text
         }
         RgbPickerDialog(argbOf(cur), onDismiss = { editing = null }) { v ->
@@ -133,6 +137,7 @@ fun ColorSettingsSheet(vm: TodoViewModel, settings: Settings) {
                     "bg" -> s.copy(bgColor = v)
                     "footer" -> s.copy(footerColor = v)
                     "button" -> s.copy(buttonColor = v)
+                    "point" -> s.copy(pointColor = v)
                     else -> s.copy(textColor = v)
                 }
             }
@@ -185,8 +190,8 @@ private fun CategoryColorDialog(current: Long, onDismiss: () -> Unit, onPick: (L
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
-            confirmButton = { TextButton(onClick = { rgb = true }) { Text("RGB로 직접 선택") } }
+            dismissButton = { CancelButton("닫기", onDismiss) },
+            confirmButton = { Button(onClick = { rgb = true }, shape = RoundedCornerShape(12.dp)) { Text("RGB로 직접 선택") } }
         )
     }
 }

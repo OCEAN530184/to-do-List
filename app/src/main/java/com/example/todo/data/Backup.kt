@@ -28,6 +28,7 @@ object Backup {
         so.put("footerColor", s.footerColor)
         so.put("buttonColor", s.buttonColor)
         so.put("textColor", s.textColor)
+        so.put("pointColor", s.pointColor)
         so.put("notifOn", s.notifOn)
         so.put("sound", s.sound)
         so.put("vibrate", s.vibrate)
@@ -126,6 +127,7 @@ object Backup {
             footerColor = so.optLong("footerColor", d.footerColor),
             buttonColor = so.optLong("buttonColor", d.buttonColor),
             textColor = so.optLong("textColor", d.textColor),
+            pointColor = so.optLong("pointColor", d.pointColor),
             notifOn = so.optBoolean("notifOn", d.notifOn),
             sound = so.optBoolean("sound", d.sound),
             vibrate = so.optBoolean("vibrate", d.vibrate),

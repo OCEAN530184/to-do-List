@@ -66,7 +66,7 @@ fun UnitsScreen(
         // 등록순 = data.tasks 의 기본 순서 (가장 나중에 등록/이동한 것이 위)
         l = when {
             sort == "NAME" -> l.sortedBy { it.title }
-            sort == "PRIO" -> l.sortedBy { it.priority }
+            sort == "PRIO" -> l.sortedBy { if (it.priority == 0) 5 else it.priority }
             sub < 2 && completed -> l.sortedByDescending { it.lastDoneAt }
             else -> l
         }
@@ -135,9 +135,9 @@ fun UnitsScreen(
             val limits = remember { mutableStateMapOf<String, Int>() }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
                 when (sub) {
-                    0 -> (1..4).forEach { p ->
+                    0 -> listOf(1, 2, 3, 4, 0).forEach { p ->
                         val l = view(data.tasks.filter { it.priority == p && data.isDone(it, today) == completed }, today)
-                        Group("$p. ${QUADRANTS[p - 1]}", "p$p", l, true, limits, null, data, today, canDrag, onOpen, onToggle, onReorder)
+                        Group(if (p == 0) "우선순위 없음" else "$p. ${QUADRANTS[p - 1]}", "p$p", l, true, limits, null, data, today, canDrag, onOpen, onToggle, onReorder)
                     }
                     1 -> data.cats.forEach { c ->
                         val l = view(data.tasks.filter { it.categoryId == c.id && data.isDone(it, today) == completed }, today)
