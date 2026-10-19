@@ -1,4 +1,4 @@
-# 투두 (Android)
+# 토마투두 (Android)
 
 Kotlin + Jetpack Compose + Room + Glance(위젯)
 
