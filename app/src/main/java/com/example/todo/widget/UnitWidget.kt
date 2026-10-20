@@ -75,12 +75,12 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val weekStart = monday(today)
 
     val items: List<Task> = when (kind) {
-        "MONTH" -> data.sortedForDay(data.tasks.filter { it.occursInRange(monthStart, monthEnd) }, today)
-        "WEEK" -> data.sortedForDay(data.tasks.filter { it.occursInRange(weekStart, weekStart.plusDays(6)) }, today)
+        "MONTH" -> data.sortedForDay(data.onRange(monthStart, monthEnd), today)
+        "WEEK" -> data.sortedForDay(data.onRange(weekStart, weekStart.plusDays(6)), today)
         "NONE" -> data.sortedForDay(data.tasks.filter { it.unit == "NONE" }, today)
         "PRIO" -> data.tasks.filter { !data.isDone(it, today) }.sortedBy { if (it.priority == 0) 5 else it.priority }
         "TAG" -> data.tasks.filter { it.categoryId == tag?.id && !data.isDone(it, today) }.sortedBy { if (it.priority == 0) 5 else it.priority }
-        else -> data.sortedForDay(data.tasks.filter { it.occursOn(today) }, today)
+        else -> data.sortedForDay(data.onDay(today), today)
     }
     val title = when (kind) {
         "MONTH" -> "월간"

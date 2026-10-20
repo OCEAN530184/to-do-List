@@ -73,7 +73,8 @@ data class Data(
     val cats: List<Category>,
     val memos: Map<Long, List<Memo>>,
     val subs: Map<Long, List<SubTask>>,
-    val done: Set<String>
+    val done: Set<String>,
+    val doneAt: Map<String, Long> = emptyMap()
 ) {
     fun cat(id: Long): Category? = cats.firstOrNull { it.id == id }
     fun isDone(t: Task, d: LocalDate): Boolean = completionId(t.id, t.doneKey(d)) in done
@@ -82,9 +83,46 @@ data class Data(
     fun doneDates(t: Task): List<String> =
         done.filter { it.startsWith("${t.id}|") }.map { it.substringAfter('|') }.sortedDescending()
 
-    /** 시간 있는 일 먼저(시간순) → 나머지 등록순, 완료한 일은 맨 뒤 */
+    /**
+     * 시간 있는 일 먼저(시간순) → 나머지 등록순.
+     * 날짜가 정해진 할 일 → 무기한 할 일 → 완료한 일 순서로 뒤에 놓습니다.
+     */
     fun sortedForDay(list: List<Task>, d: LocalDate): List<Task> =
-        list.sortedWith(TIME_ORDER).sortedBy { isDone(it, d) }
+        list.sortedWith(TIME_ORDER).sortedBy { t ->
+            when {
+                isDone(t, d) -> 2
+                t.unit == "NONE" -> 1
+                else -> 0
+            }
+        }
+
+    /** 그 날에 해당하는 할 일 + 아직 끝나지 않은 무기한 할 일(맨 뒤) */
+    fun onDay(d: LocalDate): List<Task> =
+        tasks.filter { it.occursOn(d) } + tasks.filter { it.unit == "NONE" && !isDone(it, d) }
+
+    /** 기간에 해당하는 할 일 + 아직 끝나지 않은 무기한 할 일(맨 뒤) */
+    fun onRange(from: LocalDate, to: LocalDate): List<Task> =
+        tasks.filter { it.occursInRange(from, to) } + tasks.filter { it.unit == "NONE" && !isDone(it, from) }
+
+    /** 완료 기록 전체: 반복 할 일은 날짜마다 하나씩, 그 외는 하나. 최신 날짜 순서 */
+    fun doneEntries(): List<DoneEntry> {
+        val zone = java.time.ZoneId.systemDefault()
+        val out = ArrayList<DoneEntry>()
+        for (t in tasks) {
+            if (t.isRepeat()) {
+                for (k in doneDates(t)) {
+                    if (k == "all") continue
+                    val d = LocalDate.parse(k)
+                    out.add(DoneEntry(t, d, d, doneAt[completionId(t.id, k)] ?: 0L))
+                }
+            } else if (completionId(t.id, "all") in done) {
+                val at = doneAt[completionId(t.id, "all")] ?: t.lastDoneAt
+                val d = if (at > 0) java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate() else LocalDate.of(2000, 1, 1)
+                out.add(DoneEntry(t, null, d, at))
+            }
+        }
+        return out.sortedWith(compareByDescending<DoneEntry> { it.sortDate }.thenByDescending { it.at })
+    }
 
     companion object {
         val EMPTY = Data(emptyList(), emptyList(), emptyMap(), emptyMap(), emptySet())
@@ -102,7 +140,8 @@ fun buildData(
     cats,
     memos.groupBy { it.taskId },
     subs.groupBy { it.taskId },
-    completions.map { completionId(it.taskId, it.dateKey) }.toSet()
+    completions.map { completionId(it.taskId, it.dateKey) }.toSet(),
+    completions.associate { completionId(it.taskId, it.dateKey) to it.doneAt }
 )
 
 fun isOverdue(t: Task, d: LocalDate?, done: Boolean, today: LocalDate): Boolean {
@@ -141,3 +180,23 @@ fun describeSchedule(t: Task): String {
         }
     }
 }
+
+/** date = 반복 할 일의 해당 날짜(없으면 null), sortDate = 정렬/표시용 날짜 */
+data class DoneEntry(val task: Task, val date: LocalDate?, val sortDate: LocalDate, val at: Long)
+
+/** 반복 할 일의 "가장 최근 날짜": 오늘 이전 가장 가까운 날, 없으면 앞으로 가장 가까운 날 */
+fun Task.latestDate(today: LocalDate): LocalDate? {
+    var d = today
+    for (i in 0..366) {
+        if (occursOn(d)) return d
+        d = d.minusDays(1)
+    }
+    d = today.plusDays(1)
+    for (i in 0..366) {
+        if (occursOn(d)) return d
+        d = d.plusDays(1)
+    }
+    return null
+}
+
+fun shortDate(d: LocalDate): String = "${d.monthValue}/${d.dayOfMonth}(${WEEKDAY_NAMES[d.dayOfWeek.value - 1]})"

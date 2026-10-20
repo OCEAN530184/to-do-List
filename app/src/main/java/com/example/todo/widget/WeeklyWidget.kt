@@ -116,6 +116,8 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val large = wide && h >= 200f
 
     fun dayTasks(d: LocalDate): List<Task> = data.sortedForDay(data.tasks.filter { it.occursOn(d) }, d)
+    // 끝나지 않은 무기한 할 일은 맨 뒤에 함께 보여줍니다.
+    fun dayAll(d: LocalDate): List<Task> = data.sortedForDay(data.onDay(d), d)
 
     Column(
         GlanceModifier.fillMaxSize().background(ColorProvider(col.bg)).cornerRadius(22.dp).padding(10.dp)
@@ -153,7 +155,8 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
 
         if (large) {
             // 큰 크기: 7일 줄이 위젯 높이를 가득 채우고, 넓을수록 제목을 더 많이 보여줍니다.
-            val rowH = (h - 44f * scale) / 7f
+            val openTasks = data.tasks.filter { it.unit == "NONE" && !data.isDone(it, today) }
+            val rowH = (h - 44f * scale) / (if (openTasks.isEmpty()) 7f else 8f)
             val lines = if (rowH >= 40f) 2 else 1
             val maxTitles = if (w >= 330f) 4 else 3
             for (i in 0..6) {
@@ -176,6 +179,21 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
                         } + (if (list.size > maxTitles) "  +${list.size - maxTitles}" else ""),
                         maxLines = lines,
                         style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(if (list.isEmpty()) muted else ink))
+                    )
+                }
+            }
+            if (openTasks.isNotEmpty()) {
+                Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "무기한",
+                        modifier = GlanceModifier.width((46f * scale).dp),
+                        style = TextStyle(fontSize = fs.sp, fontWeight = FontWeight.Bold, color = ColorProvider(ink))
+                    )
+                    Text(
+                        openTasks.take(maxTitles).joinToString("  ") { "·" + it.title } +
+                            (if (openTasks.size > maxTitles) "  +${openTasks.size - maxTitles}" else ""),
+                        maxLines = lines,
+                        style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(ink))
                     )
                 }
             }
@@ -203,14 +221,14 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
                 }
             }
             val base = if (offset == 0) today else mon
-            val list = dayTasks(base)
+            val list = dayAll(base)
             val n = ((h - 44f * scale - 52f * scale) / (26f * scale)).toInt().coerceAtLeast(1)
             val shown = if (list.size > n) (n - 1).coerceAtLeast(1) else list.size
             list.take(shown).forEach { WTaskRow(it, data, base, "", fs, ink, muted) }
             if (list.size > shown) Text("+${list.size - shown}개", style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(muted)))
         } else {
             // 작은 크기: 오늘 할 일
-            val list = dayTasks(today)
+            val list = dayAll(today)
             if (list.isEmpty()) Text("할 일이 없어요", style = TextStyle(fontSize = fs.sp, color = ColorProvider(muted)))
             val n = ((h - 40f * scale) / (26f * scale)).toInt().coerceAtLeast(1)
             val shown = if (list.size > n) (n - 1).coerceAtLeast(1) else list.size

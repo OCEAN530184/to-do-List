@@ -59,16 +59,12 @@ import androidx.compose.ui.graphics.Color
 fun QuadrantSheet(
     p: Int,
     data: Data,
-    filter: MatrixFilter,
     today: LocalDate,
     onOpen: (Task) -> Unit,
     onToggle: (Task) -> Unit,
     onAdd: () -> Unit
 ) {
-    val defCat = data.cats.firstOrNull()?.id
-    val list = data.tasks
-        .filter { it.priority == p && !data.isDone(it, today) && filter.matches(it, defCat) }
-        .sortedWith(TIME_ORDER)
+    val list = quadrantTasks(data, p, today)
     Column(Modifier.fillMaxWidth()) {
         Text("$p. ${QUADRANTS[p - 1]}", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
@@ -93,7 +89,7 @@ fun DaySheet(
     onToggle: (Task) -> Unit,
     onAdd: () -> Unit
 ) {
-    val list = data.sortedForDay(data.tasks.filter { it.occursOn(date) }, date)
+    val list = data.sortedForDay(data.onDay(date), date)
     Column(Modifier.fillMaxWidth()) {
         Text(
             "${date.monthValue}월 ${date.dayOfMonth}일 (${WEEKDAY_NAMES[date.dayOfWeek.value - 1]})",

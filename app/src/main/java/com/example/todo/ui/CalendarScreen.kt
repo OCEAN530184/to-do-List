@@ -13,10 +13,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,17 +36,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.todo.data.Task
 import com.example.todo.domain.Data
+import com.example.todo.domain.WEEKDAY_NAMES
 import com.example.todo.domain.occursOn
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
-// 캘린더는 일요일부터 시작합니다. (To-Do > 날짜의 주 단위는 월요일 시작)
+// 캘린더는 일요일부터 시작합니다.
 private val CAL_DAYS = listOf("일", "월", "화", "수", "목", "금", "토")
 
 private fun sunday(d: LocalDate): LocalDate = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
@@ -52,118 +55,164 @@ private fun sunday(d: LocalDate): LocalDate = d.with(TemporalAdjusters.previousO
 fun CalendarScreen(
     data: Data,
     today: LocalDate,
-    onDay: (LocalDate) -> Unit,
-    onTask: (Task, LocalDate) -> Unit
+    selected: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+    onTask: (Task, LocalDate) -> Unit,
+    onToggle: (Task, LocalDate) -> Unit
 ) {
     var weekMode by remember { mutableStateOf(false) }
-    var anchor by remember { mutableStateOf(today) }
+    var anchor by remember { mutableStateOf(selected) }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
-            Text("캘린더", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            AppChip("월", !weekMode) { weekMode = false }
-            Spacer(Modifier.width(6.dp))
-            AppChip("주", weekMode) { weekMode = true }
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            TextButton(onClick = {
-                anchor = if (weekMode) anchor.minusWeeks(1) else anchor.withDayOfMonth(1).minusMonths(1)
-            }) { Text("‹", fontSize = 22.sp) }
-            val label = if (weekMode) {
-                val m = sunday(anchor)
-                "${m.monthValue}/${m.dayOfMonth} ~ ${m.plusDays(6).monthValue}/${m.plusDays(6).dayOfMonth}"
-            } else "${anchor.year}년 ${anchor.monthValue}월"
-            Text(label, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            TextButton(onClick = {
-                anchor = if (weekMode) anchor.plusWeeks(1) else anchor.withDayOfMonth(1).plusMonths(1)
-            }) { Text("›", fontSize = 22.sp) }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            if (weekMode) WeekView(data, anchor, today, onDay, onTask) else MonthView(data, anchor, today, onDay)
-        }
-    }
-}
-
-@Composable
-private fun MonthView(data: Data, anchor: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit) {
-    val first = anchor.withDayOfMonth(1)
-    val start = sunday(first)
-    val weeks = ((first.dayOfWeek.value % 7) + first.lengthOfMonth() + 6) / 7
-    Row(Modifier.fillMaxWidth()) {
-        CAL_DAYS.forEachIndexed { i, n ->
-            Text(
-                n,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-                fontSize = 12.sp,
-                color = if (i == 0) RED else MaterialTheme.colorScheme.outline
-            )
-        }
-    }
-    for (w in 0 until weeks) {
-        Row(Modifier.fillMaxWidth()) {
-            for (i in 0..6) {
-                val d = start.plusDays((w * 7 + i).toLong())
-                DayCell(d, anchor.monthValue, today, data, Modifier.weight(1f)) { onDay(d) }
+    Column(Modifier.fillMaxSize()) {
+        if (!weekMode) {
+            // 위 절반: 요일/날짜만 있는 달력 (할 일이 있으면 태그 색 점 최대 3개)
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)) {
+                CalHeader(false, anchor, { weekMode = it }, { anchor = it })
+                MonthGrid(data, anchor, today, selected, { d -> onSelect(d); anchor = d }, Modifier.weight(1f))
             }
-        }
-    }
-}
-
-@Composable
-private fun DayCell(d: LocalDate, month: Int, today: LocalDate, data: Data, modifier: Modifier, onClick: () -> Unit) {
-    val list = data.sortedForDay(data.tasks.filter { it.occursOn(d) }, d)
-    Column(
-        modifier
-            .padding(0.5.dp)
-            .height(88.dp)
-            .alpha(if (d.monthValue == month) 1f else 0.4f)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (d == today) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 2.dp, vertical = 2.dp)
-    ) {
-        Text(
-            "${d.dayOfMonth}",
-            fontSize = 11.sp,
-            lineHeight = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (d.dayOfWeek == DayOfWeek.SUNDAY) RED else MaterialTheme.colorScheme.onSurface
-        )
-        list.take(4).forEach { t ->
-            val done = data.isDone(t, d)
-            Row(Modifier.padding(top = 0.5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(2.dp).height(10.dp).background(Color(data.cat(t.categoryId)?.color ?: 0xFFCCCCCCL)))
-                Spacer(Modifier.width(1.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // 아래 절반: 선택한 날짜(기본 오늘)의 할 일
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                val list = data.sortedForDay(data.onDay(selected), selected)
                 Text(
-                    t.title,
-                    fontSize = 9.sp,
-                    lineHeight = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textDecoration = if (done) TextDecoration.LineThrough else null,
-                    color = if (done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                    "${selected.monthValue}월 ${selected.dayOfMonth}일 (${WEEKDAY_NAMES[selected.dayOfWeek.value - 1]})",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
                 )
+                if (list.isEmpty()) EmptyText("새 할 일을 만들려면 + 를 누르세요")
+                list.forEach { t ->
+                    TaskRow(t, data, selected, today, onToggle = { onToggle(t, selected) }, onClick = { onTask(t, selected) })
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
-        }
-        if (list.size > 4) {
-            Text("+${list.size - 4}", fontSize = 9.sp, lineHeight = 10.sp, color = MaterialTheme.colorScheme.outline)
+        } else {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp)) {
+                CalHeader(true, anchor, { weekMode = it }, { anchor = it })
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+                    WeekView(data, anchor, today, onTask)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun WeekView(
+private fun CalHeader(weekMode: Boolean, anchor: LocalDate, onWeekMode: (Boolean) -> Unit, onAnchor: (LocalDate) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = {
+            onAnchor(if (weekMode) anchor.minusWeeks(1) else anchor.withDayOfMonth(1).minusMonths(1))
+        }) { Text("‹", fontSize = 22.sp) }
+        val label = if (weekMode) {
+            val m = sunday(anchor)
+            "${m.monthValue}/${m.dayOfMonth} ~ ${m.plusDays(6).monthValue}/${m.plusDays(6).dayOfMonth}"
+        } else "${anchor.year}년 ${anchor.monthValue}월"
+        Text(label, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        TextButton(onClick = {
+            onAnchor(if (weekMode) anchor.plusWeeks(1) else anchor.withDayOfMonth(1).plusMonths(1))
+        }) { Text("›", fontSize = 22.sp) }
+        Spacer(Modifier.weight(1f))
+        AppChip("월", !weekMode) { onWeekMode(false) }
+        Spacer(Modifier.width(6.dp))
+        AppChip("주", weekMode) { onWeekMode(true) }
+    }
+}
+
+@Composable
+private fun MonthGrid(
     data: Data,
     anchor: LocalDate,
     today: LocalDate,
-    onDay: (LocalDate) -> Unit,
-    onTask: (Task, LocalDate) -> Unit
+    selected: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+    modifier: Modifier
 ) {
+    val first = anchor.withDayOfMonth(1)
+    val start = sunday(first)
+    val weeks = ((first.dayOfWeek.value % 7) + first.lengthOfMonth() + 6) / 7
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            CAL_DAYS.forEachIndexed { i, n ->
+                Text(
+                    n,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    fontSize = 12.sp,
+                    color = if (i == 0) RED else MaterialTheme.colorScheme.outline
+                )
+            }
+        }
+        for (w in 0 until weeks) {
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                for (i in 0..6) {
+                    val d = start.plusDays((w * 7 + i).toLong())
+                    DateCell(d, anchor.monthValue, today, selected, data, Modifier.weight(1f).fillMaxHeight()) { onSelect(d) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateCell(
+    d: LocalDate,
+    month: Int,
+    today: LocalDate,
+    selected: LocalDate,
+    data: Data,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val isSel = d == selected
+    // 태그(카테고리) 색상별로 최대 3개
+    val dots = data.tasks.filter { it.occursOn(d) }
+        .map { it.categoryId }
+        .distinct()
+        .take(3)
+        .map { data.cat(it)?.color ?: 0xFFCCCCCCL }
+    Column(
+        modifier
+            .alpha(if (d.monthValue == month) 1f else 0.4f)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "${d.dayOfMonth}",
+                fontSize = 14.sp,
+                fontWeight = if (isSel || d == today) FontWeight.Bold else FontWeight.Normal,
+                color = when {
+                    isSel -> MaterialTheme.colorScheme.onPrimary
+                    d.dayOfWeek == DayOfWeek.SUNDAY -> RED
+                    d == today -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+            )
+        }
+        Row(
+            Modifier.height(8.dp).padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            dots.forEach { c -> Box(Modifier.size(5.dp).clip(CircleShape).background(Color(c))) }
+        }
+    }
+}
+
+@Composable
+private fun WeekView(data: Data, anchor: LocalDate, today: LocalDate, onTask: (Task, LocalDate) -> Unit) {
     val start = sunday(anchor)
     for (i in 0..6) {
         val d = start.plusDays(i.toLong())
@@ -175,7 +224,6 @@ private fun WeekView(
                 .padding(vertical = 2.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (d == today) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-                .clickable { onDay(d) }
                 .padding(8.dp)
         ) {
             Column(Modifier.width(42.dp)) {
@@ -197,6 +245,21 @@ private fun WeekView(
                 if (list.isEmpty()) Text("-", color = MaterialTheme.colorScheme.outline)
                 list.forEach { t -> WeekTaskCard(t, d, data, onTask) }
             }
+        }
+    }
+    // 무기한 할 일은 끝나기 전까지 항상 맨 뒤에 한 번 보여줍니다.
+    val open = data.tasks.filter { it.unit == "NONE" && !data.isDone(it, start) }
+    if (open.isNotEmpty()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(8.dp)
+        ) {
+            Text("무기한", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
+            open.forEach { t -> WeekTaskCard(t, start, data, onTask) }
         }
     }
 }

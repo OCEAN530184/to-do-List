@@ -128,7 +128,8 @@ fun TaskRow(
     date: LocalDate?,
     today: LocalDate,
     onToggle: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    extra: String? = null
 ) {
     val done = data.isDone(task, date ?: today)
     val overdue = isOverdue(task, date, done, today)
@@ -136,6 +137,7 @@ fun TaskRow(
     val subs = data.subsOf(task)
     val memos = data.memosOf(task)
     val meta = listOfNotNull(
+        extra,
         cat?.name,
         task.unitLabel(),
         task.time,
