@@ -10,7 +10,10 @@ import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
 val UNIT_LABELS = mapOf("MONTH" to "월", "WEEK" to "주", "DAY" to "일", "NONE" to "무기한")
-val QUADRANTS = listOf("지금 하기", "계획하기", "위임하기", "제거하기")
+/** 우선순위 1~4의 이름 · 뜻 · 위젯에 쓰는 짧은 이름 */
+val QUADRANTS = listOf("지금 따기", "얼른 솎기", "익히는 중", "씨앗 보관")
+val QUADRANT_HINTS = listOf("급하고 중요한 일", "급하지만 가벼운 일", "중요하지만 천천히 할 일", "나중에 해도 되는 일")
+val QUADRANT_SHORT = listOf("따기", "솎기", "익힘", "씨앗")
 val WEEKDAY_NAMES = listOf("월", "화", "수", "목", "금", "토", "일")
 
 fun Task.isRepeat(): Boolean = mode == "REPEAT" && unit != "NONE"
@@ -53,7 +56,12 @@ fun Task.doneKey(d: LocalDate): String = if (isRepeat()) d.toString() else "all"
 
 fun completionId(taskId: Long, key: String): String = "$taskId|$key"
 
-fun monday(d: LocalDate): LocalDate = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+/** 한 주는 앱과 위젯 모두 일요일부터 시작합니다. */
+fun weekStart(d: LocalDate): LocalDate = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+
+fun dayName(d: LocalDate): String = WEEKDAY_NAMES[d.dayOfWeek.value - 1]
+
+fun longDate(d: LocalDate): String = "${d.monthValue}월 ${d.dayOfMonth}일 (${dayName(d)})"
 
 fun timeCmp(a: Task, b: Task): Int {
     val ta = a.time

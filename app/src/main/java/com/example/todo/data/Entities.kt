@@ -88,3 +88,22 @@ data class Completion(
     val dateKey: String,
     val doneAt: Long = System.currentTimeMillis()
 )
+
+/** 메모장 폴더 */
+@Entity(tableName = "note_folders")
+data class NoteFolder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val color: Long
+)
+
+/** 메모장의 메모 (할 일에 붙는 Memo 와는 별개). folderId 0 = 미분류 */
+@Entity(tableName = "notes")
+data class Note(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val folderId: Long = 0,
+    val title: String,
+    val body: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)

@@ -4,11 +4,12 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Category::class, Task::class, Memo::class, SubTask::class, Completion::class],
-    version = 1,
+    entities = [Category::class, Task::class, Memo::class, SubTask::class, Completion::class, NoteFolder::class, Note::class],
+    version = 3,
     exportSchema = false
 )
 abstract class TodoDatabase : RoomDatabase() {
@@ -18,13 +19,35 @@ abstract class TodoDatabase : RoomDatabase() {
         @Volatile
         private var instance: TodoDatabase? = null
 
+        /** 1 → 2: 메모장 표 두 개를 추가합니다. 기존 할 일 데이터는 그대로 둡니다. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `note_folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `color` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `notes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`folderId` INTEGER NOT NULL, `title` TEXT NOT NULL, `body` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
+        /** 2 → 3: 2번(중요)과 3번(급함) 칸의 자리를 바꿔서, 기존 할 일도 뜻에 맞는 칸으로 옮깁니다. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE tasks SET priority = 5 - priority WHERE priority IN (2, 3)")
+            }
+        }
+
         fun get(context: Context): TodoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db"
-                ).addCallback(object : RoomDatabase.Callback() {
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
                         listOf(

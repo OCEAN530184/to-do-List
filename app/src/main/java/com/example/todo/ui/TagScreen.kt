@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,11 +52,11 @@ fun TagScreen(
     onToggle: (Task, LocalDate) -> Unit,
     onReorder: (List<Task>) -> Unit
 ) {
-    var completed by remember { mutableStateOf(false) }   // 할 일 / 완료한 일
-    var query by remember { mutableStateOf("") }
-    var catFilter by remember { mutableStateOf<Long?>(null) }
-    var sort by remember { mutableStateOf("") }           // ""(등록순), NAME, PRIO
-    var showTools by remember { mutableStateOf(false) }
+    var completed by rememberSaveable { mutableStateOf(false) }   // 할 일 / 완료한 일
+    var query by rememberSaveable { mutableStateOf("") }
+    var catFilter by rememberSaveable { mutableStateOf<Long?>(null) }
+    var sort by rememberSaveable { mutableStateOf("") }           // ""(등록순), NAME, PRIO
+    var showTools by rememberSaveable { mutableStateOf(false) }
 
     val toolsActive = query.isNotBlank() || sort != ""
     // 끌어서 순서 바꾸기는 "할 일"의 "등록순"일 때만
@@ -69,7 +71,7 @@ fun TagScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("태그", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = { showTools = !showTools }) {
-                Text(if (showTools) "닫기" else if (toolsActive) "🔍 적용 중" else "🔍")
+                Text(if (showTools) "닫기" else if (toolsActive) "검색·정렬 적용 중" else "검색·정렬")
             }
         }
         AnimatedVisibility(visible = showTools) {
@@ -78,7 +80,11 @@ fun TagScreen(
                     value = query,
                     onValueChange = { query = it.replace("\n", "") },
                     placeholder = { Text("검색 (제목·메모)") },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    singleLine = true,
+                    trailingIcon = if (query.isEmpty()) null else {
+                        { TextButton(onClick = { query = "" }) { Text("지우기") } }
+                    },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 )
                 ChipRow {
@@ -89,7 +95,7 @@ fun TagScreen(
             }
         }
         // 태그 보기는 상단에 항상 보입니다.
-        ChipRow {
+        ChipRow(wrap = false) {
             AppChip("모든 태그", catFilter == null) { catFilter = null }
             data.cats.forEach { c -> AppChip(c.name, catFilter == c.id, dotColor = c.color) { catFilter = c.id } }
         }
@@ -101,7 +107,7 @@ fun TagScreen(
         // 구분/태그가 바뀌면 스크롤과 "더보기" 상태가 처음으로 돌아갑니다.
         key(completed, catFilter) {
             val limits = remember { mutableStateMapOf<String, Int>() }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 88.dp)) {
                 val cats = data.cats.filter { catFilter == null || it.id == catFilter }
                 if (!completed) {
                     // 반복 할 일은 가장 최근 날짜 하나만 보여줍니다.
@@ -118,6 +124,7 @@ fun TagScreen(
                             open.add(t)
                         }
                     }
+                    if (open.none { t -> cats.any { it.id == t.categoryId } }) EmptyText()
                     cats.forEach { c ->
                         var l = open.filter { it.categoryId == c.id }
                         l = when (sort) {
@@ -130,6 +137,7 @@ fun TagScreen(
                 } else {
                     // 완료한 일: 반복 할 일은 날짜마다 전부, 최신 날짜 순서
                     val entries = data.doneEntries().filter { matches(it.task) }
+                    if (entries.none { e -> cats.any { it.id == e.task.categoryId } }) EmptyText("완료한 일이 없어요")
                     cats.forEach { c ->
                         var l = entries.filter { it.task.categoryId == c.id }
                         l = when (sort) {
@@ -146,14 +154,26 @@ fun TagScreen(
 }
 
 @Composable
+private fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        content = content
+    )
+}
+
+@Composable
 private fun GroupHeader(title: String, color: Long, count: Int) {
-    Row(Modifier.padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Color(color)))
+    Row(Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(color)))
         Spacer(Modifier.width(6.dp))
         Text(
             "$title  $count",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.outline
+            style = MaterialTheme.typography.titleMedium
         )
     }
 }
@@ -163,7 +183,7 @@ private fun MoreButton(lim: Int, total: Int, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(20.dp)
     ) { Text("더보기 · ${minOf(10, total - lim)}개 더 (남은 ${total - lim}개)") }
 }
 
@@ -183,17 +203,20 @@ private fun OpenGroup(
     onReorder: (List<Task>) -> Unit
 ) {
     val lim = limits[key] ?: 6
-    GroupHeader(title, color, list.size)
-    ReorderColumn(items = list.take(lim), enabled = canDrag, onReorder = onReorder) { t ->
-        val d = dates[t.id]
-        TaskRow(
-            t, data, d, today,
-            onToggle = { onToggle(t, d ?: today) },
-            onClick = { onOpen(t, d) },
-            extra = d?.let { shortDate(it) }
-        )
+    if (list.isEmpty()) return
+    GroupCard {
+        GroupHeader(title, color, list.size)
+        ReorderColumn(items = list.take(lim), enabled = canDrag, onReorder = onReorder) { t ->
+            val d = dates[t.id]
+            TaskRow(
+                t, data, d, today,
+                onToggle = { onToggle(t, d ?: today) },
+                onClick = { onOpen(t, d) },
+                extra = d?.let { shortDate(it) }
+            )
     }
     if (list.size > lim) MoreButton(lim, list.size) { limits[key] = lim + 10 }
+    }
 }
 
 @Composable
@@ -209,17 +232,20 @@ private fun DoneGroup(
     onToggle: (Task, LocalDate) -> Unit
 ) {
     val lim = limits[key] ?: 6
-    GroupHeader(title, color, list.size)
-    list.take(lim).forEach { e ->
-        Column(Modifier.fillMaxWidth().height(57.dp)) {
-            TaskRow(
-                e.task, data, e.date, today,
-                onToggle = { onToggle(e.task, e.date ?: today) },
-                onClick = { onOpen(e.task, e.date) },
-                extra = shortDate(e.date ?: e.sortDate)
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
+    if (list.isEmpty()) return
+    GroupCard {
+        GroupHeader(title, color, list.size)
+        list.take(lim).forEach { e ->
+            Column(Modifier.fillMaxWidth().height(60.dp)) {
+                TaskRow(
+                    e.task, data, e.date, today,
+                    onToggle = { onToggle(e.task, e.date ?: today) },
+                    onClick = { onOpen(e.task, e.date) },
+                    extra = shortDate(e.date ?: e.sortDate)
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
     }
     if (list.size > lim) MoreButton(lim, list.size) { limits[key] = lim + 10 }
+    }
 }

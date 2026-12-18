@@ -8,6 +8,8 @@ import com.example.todo.Hooks
 import com.example.todo.data.Backup
 import com.example.todo.data.Category
 import com.example.todo.data.Memo
+import com.example.todo.data.Note
+import com.example.todo.data.NoteFolder
 import com.example.todo.data.Settings
 import com.example.todo.data.SettingsStore
 import com.example.todo.data.SubTask
@@ -40,6 +42,13 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         dao.observeCompletions()
     ) { t, c, m, s, d -> buildData(t, c, m, s, d) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Data.EMPTY)
+
+    /** 메모장: 최근에 쓴 메모가 앞 */
+    val notes: StateFlow<List<Note>> = dao.observeNotes()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val noteFolders: StateFlow<List<NoteFolder>> = dao.observeNoteFolders()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _settings = MutableStateFlow(store.load())
     val settings: StateFlow<Settings> = _settings.asStateFlow()
@@ -93,6 +102,31 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         if (rest.isNotEmpty()) {
             dao.moveCategory(cat.id, rest.first().id)
             dao.deleteCategory(cat)
+        }
+    }
+
+    // 메모장은 알림/위젯과 상관이 없어서 Hooks.refresh 를 부르지 않습니다.
+    fun saveNote(note: Note) {
+        viewModelScope.launch { dao.putNote(note) }
+    }
+
+    fun deleteNote(id: Long) {
+        viewModelScope.launch { dao.deleteNoteById(id) }
+    }
+
+    fun addNoteFolder(name: String, color: Long) {
+        viewModelScope.launch { dao.insertNoteFolder(NoteFolder(name = name, color = color)) }
+    }
+
+    fun updateNoteFolder(folder: NoteFolder) {
+        viewModelScope.launch { dao.updateNoteFolder(folder) }
+    }
+
+    /** 폴더만 지우고, 안에 있던 메모는 미분류로 옮깁니다. */
+    fun deleteNoteFolder(folder: NoteFolder) {
+        viewModelScope.launch {
+            dao.moveNotes(folder.id, 0L)
+            dao.deleteNoteFolder(folder)
         }
     }
 

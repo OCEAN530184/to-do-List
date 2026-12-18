@@ -4,7 +4,7 @@ import android.content.Context
 
 data class Settings(
     val name: String = "",
-    val theme: String = "TOMATO",
+    val theme: String = "GARDEN",
     val customColor: Long = 0xFF7DA3D6L,
     val bgColor: Long = 0L,
     val footerColor: Long = 0L,
@@ -31,13 +31,13 @@ class SettingsStore(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun load(): Settings {
-        // 토마토 가든 색상을 처음 한 번 기본 테마로 적용합니다.
-        if (!sp.getBoolean("tomato_v1", false)) {
+        // 토마토 텃밭 디자인을 처음 한 번 기본 테마로 적용합니다.
+        if (!sp.getBoolean("garden_v1", false)) {
             sp.edit()
-                .putString("theme", "TOMATO")
+                .putString("theme", "GARDEN")
                 .putLong("bgColor", 0L).putLong("footerColor", 0L)
                 .putLong("buttonColor", 0L).putLong("textColor", 0L).putLong("pointColor", 0L)
-                .putBoolean("tomato_v1", true)
+                .putBoolean("garden_v1", true)
                 .apply()
         }
         val d = Settings()

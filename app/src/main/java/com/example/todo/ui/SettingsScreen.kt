@@ -3,11 +3,14 @@ package com.example.todo.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,7 +28,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,29 +74,23 @@ fun SettingsScreen(
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("설정", style = MaterialTheme.typography.titleLarge)
-
-        SectionLabel("색상")
-        Button(onClick = onColors, shape = RoundedCornerShape(12.dp)) { Text("색상 설정") }
-
-        SectionLabel("카테고리")
-        Button(onClick = onCategories, shape = RoundedCornerShape(12.dp)) { Text("카테고리 설정") }
-
-        SectionLabel("데이터")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { exportLauncher.launch("todo-backup.json") }, shape = RoundedCornerShape(12.dp)) {
-                Text("백업")
-            }
-            Button(onClick = { importLauncher.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(12.dp)) {
-                Text("불러오기")
-            }
+        Spacer(Modifier.height(10.dp))
+        SettingCard {
+            SettingRow("색상", "테마와 배경·버튼·글자 색", onColors)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingRow("카테고리", "할 일 태그 추가 · 이름 · 색 · 삭제", onCategories)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingRow("알림", if (settings.notifOn) "켜짐" else "꺼짐", onNotif)
         }
-
-        SectionLabel("알림")
-        Button(onClick = onNotif, shape = RoundedCornerShape(12.dp)) { Text("알림 설정") }
-
+        SectionLabel("데이터")
+        SettingCard {
+            SettingRow("백업", "할 일 · 메모 · 설정을 파일로 저장") { exportLauncher.launch("todo-backup.json") }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingRow("불러오기", "백업 파일로 되돌리기") { importLauncher.launch(arrayOf("*/*")) }
+        }
         if (message != null) {
             Spacer(Modifier.height(12.dp))
-            Text(message ?: "", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+            Text(message ?: "", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -118,5 +118,30 @@ fun SettingsScreen(
                 }) { Text("불러오기") }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+        content = content
+    )
+}
+
+@Composable
+private fun SettingRow(title: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
+        }
+        Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.outline)
     }
 }

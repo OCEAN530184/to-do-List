@@ -125,4 +125,48 @@ interface TodoDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCompletions(list: List<Completion>)
+
+    // note folders (메모장 폴더)
+    @Query("SELECT * FROM note_folders ORDER BY id")
+    fun observeNoteFolders(): Flow<List<NoteFolder>>
+
+    @Query("SELECT * FROM note_folders ORDER BY id")
+    suspend fun getNoteFolders(): List<NoteFolder>
+
+    @Insert
+    suspend fun insertNoteFolder(folder: NoteFolder): Long
+
+    @Update
+    suspend fun updateNoteFolder(folder: NoteFolder)
+
+    @Delete
+    suspend fun deleteNoteFolder(folder: NoteFolder)
+
+    @Query("DELETE FROM note_folders")
+    suspend fun clearNoteFolders()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNoteFolders(list: List<NoteFolder>)
+
+    // notes (메모장)
+    @Query("SELECT * FROM notes ORDER BY createdAt DESC, id DESC")
+    fun observeNotes(): Flow<List<Note>>
+
+    @Query("SELECT * FROM notes ORDER BY createdAt DESC, id DESC")
+    suspend fun getNotes(): List<Note>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putNote(note: Note)
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun deleteNoteById(id: Long)
+
+    @Query("UPDATE notes SET folderId = :to WHERE folderId = :from")
+    suspend fun moveNotes(from: Long, to: Long)
+
+    @Query("DELETE FROM notes")
+    suspend fun clearNotes()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotes(list: List<Note>)
 }

@@ -42,8 +42,8 @@ import androidx.glance.unit.ColorProvider
 import com.example.todo.MainActivity
 import com.example.todo.data.Task
 import com.example.todo.domain.Data
-import com.example.todo.domain.WEEKDAY_NAMES
-import com.example.todo.domain.monday
+import com.example.todo.domain.dayName
+import com.example.todo.domain.weekStart
 import com.example.todo.domain.occursOn
 import com.example.todo.ui.appColors
 import java.time.LocalDate
@@ -104,7 +104,7 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val muted = col.text.copy(alpha = 0.55f)
     val today = LocalDate.now()
     val offset = remember(tick) { WidgetPrefs.getInt(ctx, "off_$widgetId", 0) }
-    val mon = monday(today).plusWeeks(offset.toLong())
+    val first = weekStart(today).plusWeeks(offset.toLong())
     val data = s.data
     val open = actionStartActivity(
         Intent(ctx, MainActivity::class.java).apply {
@@ -125,7 +125,7 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
         if (wide) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${mon.monthValue}/${mon.dayOfMonth} ~ ${mon.plusDays(6).monthValue}/${mon.plusDays(6).dayOfMonth}",
+                    "${first.monthValue}/${first.dayOfMonth} ~ ${first.plusDays(6).monthValue}/${first.plusDays(6).dayOfMonth}",
                     modifier = GlanceModifier.clickable(open),
                     style = TextStyle(fontSize = (fs + 1f).sp, fontWeight = FontWeight.Bold, color = ColorProvider(ink))
                 )
@@ -160,12 +160,12 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
             val lines = if (rowH >= 40f) 2 else 1
             val maxTitles = if (w >= 330f) 4 else 3
             for (i in 0..6) {
-                val d = mon.plusDays(i.toLong())
+                val d = first.plusDays(i.toLong())
                 val list = dayTasks(d)
                 val isToday = d == today
                 Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${WEEKDAY_NAMES[i]} ${d.dayOfMonth}",
+                        "${dayName(d)} ${d.dayOfMonth}",
                         modifier = GlanceModifier.width((46f * scale).dp),
                         style = TextStyle(
                             fontSize = fs.sp,
@@ -201,10 +201,10 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
             // 중간 크기: 7일 요약 + 선택한 날의 할 일
             Row(GlanceModifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 for (i in 0..6) {
-                    val d = mon.plusDays(i.toLong())
+                    val d = first.plusDays(i.toLong())
                     val n = dayTasks(d).size
                     Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(WEEKDAY_NAMES[i], style = TextStyle(fontSize = (fs - 2f).sp, color = ColorProvider(muted)))
+                        Text(dayName(d), style = TextStyle(fontSize = (fs - 2f).sp, color = ColorProvider(muted)))
                         Text(
                             "${d.dayOfMonth}",
                             style = TextStyle(
@@ -220,7 +220,7 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
                     }
                 }
             }
-            val base = if (offset == 0) today else mon
+            val base = if (offset == 0) today else first
             val list = dayAll(base)
             val n = ((h - 44f * scale - 52f * scale) / (26f * scale)).toInt().coerceAtLeast(1)
             val shown = if (list.size > n) (n - 1).coerceAtLeast(1) else list.size

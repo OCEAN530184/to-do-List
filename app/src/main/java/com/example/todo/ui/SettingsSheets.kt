@@ -37,7 +37,7 @@ import com.example.todo.data.Category
 import com.example.todo.data.Settings
 import com.example.todo.domain.Data
 
-private val PALETTE = listOf(
+val PALETTE = listOf(
     0xFFA9C1E6L, 0xFFF2BCBCL, 0xFFB2DCBFL, 0xFFF3DC9BL, 0xFFD7C4ECL,
     0xFFF5C9A0L, 0xFF9FD3D6L, 0xFFC9D6A3L, 0xFFE8B4D0L, 0xFFB8B8C8L
 )
@@ -70,7 +70,7 @@ private fun ColorRow(label: String, color: Color, isSet: Boolean, onEdit: () -> 
             )
         }
         if (isSet) TextButton(onClick = onReset) { Text("기본값") }
-        Button(onClick = onEdit, shape = RoundedCornerShape(12.dp)) { Text("변경") }
+        Button(onClick = onEdit, shape = RoundedCornerShape(20.dp)) { Text("변경") }
     }
 }
 
@@ -87,7 +87,7 @@ fun ColorSettingsSheet(vm: TodoViewModel, settings: Settings) {
 
         SectionLabel("테마 (고르면 아래 색상이 기본값으로 돌아가요)")
         ChipRow {
-            listOf("TOMATO" to "토마토 가든", "BLUE" to "화이트·블루", "BLACK" to "화이트·블랙", "YELLOW" to "화이트·노랑").forEach { (v, l) ->
+            listOf("GARDEN" to "토마토 텃밭", "TOMATO" to "토마토 가든", "BLUE" to "화이트·블루", "BLACK" to "화이트·블랙", "YELLOW" to "화이트·노랑").forEach { (v, l) ->
                 AppChip(l, settings.theme == v && noOverride) {
                     vm.updateSettings { s ->
                         s.copy(theme = v, bgColor = 0L, footerColor = 0L, buttonColor = 0L, textColor = 0L, pointColor = 0L)
@@ -118,7 +118,7 @@ fun ColorSettingsSheet(vm: TodoViewModel, settings: Settings) {
             onClick = {
                 vm.updateSettings { it.copy(bgColor = 0L, footerColor = 0L, buttonColor = 0L, textColor = 0L, pointColor = 0L) }
             },
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(20.dp)
         ) { Text("모두 기본값으로") }
     }
 
@@ -162,7 +162,7 @@ private fun CategoryRow(cat: Category, canDelete: Boolean, onRename: (String) ->
                 name = v
                 if (v.isNotBlank()) onRename(v)
             },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier.weight(1f)
         )
         TextButton(onClick = onDelete, enabled = canDelete) { Text("삭제") }
@@ -171,7 +171,7 @@ private fun CategoryRow(cat: Category, canDelete: Boolean, onRename: (String) ->
 
 /** 준비된 색 중에서 고르거나, RGB로 직접 고르는 창 */
 @Composable
-private fun CategoryColorDialog(current: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+fun CategoryColorDialog(current: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
     var rgb by remember { mutableStateOf(false) }
     if (rgb) {
         RgbPickerDialog(current, onDismiss = onDismiss, onPick = onPick)
@@ -190,8 +190,8 @@ private fun CategoryColorDialog(current: Long, onDismiss: () -> Unit, onPick: (L
                     }
                 }
             },
-            dismissButton = { CancelButton("닫기", onDismiss) },
-            confirmButton = { Button(onClick = { rgb = true }, shape = RoundedCornerShape(12.dp)) { Text("RGB로 직접 선택") } }
+            dismissButton = { CancelButton("닫기", onClick = onDismiss) },
+            confirmButton = { Button(onClick = { rgb = true }, shape = RoundedCornerShape(20.dp)) { Text("RGB로 직접 선택") } }
         )
     }
 }
@@ -203,6 +203,7 @@ fun CategorySettingsSheet(vm: TodoViewModel, data: Data) {
     var newColor by remember { mutableStateOf(PALETTE[0]) }
     var colorFor by remember { mutableStateOf<Category?>(null) }
     var pickNew by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Category?>(null) }
 
     Column(Modifier.fillMaxWidth()) {
         Text("카테고리 설정", style = MaterialTheme.typography.titleLarge)
@@ -213,7 +214,7 @@ fun CategorySettingsSheet(vm: TodoViewModel, data: Data) {
                 canDelete = data.cats.size > 1,
                 onRename = { n -> vm.updateCategory(c.copy(name = n)) },
                 onColor = { colorFor = c },
-                onDelete = { vm.deleteCategory(c) }
+                onDelete = { deleting = c }
             )
         }
         SectionLabel("새 카테고리")
@@ -227,15 +228,27 @@ fun CategorySettingsSheet(vm: TodoViewModel, data: Data) {
                 value = newName,
                 onValueChange = { newName = it.replace("\n", "") },
                 placeholder = { Text("카테고리 이름") },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.weight(1f)
             )
             Button(
                 enabled = newName.isNotBlank(),
                 onClick = { vm.addCategory(newName.trim(), newColor); newName = "" },
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(20.dp)
             ) { Text("추가") }
         }
+    }
+
+    val del = deleting
+    if (del != null) {
+        val to = data.cats.firstOrNull { it.id != del.id }?.name ?: ""
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("'${del.name}' 카테고리를 삭제할까요?") },
+            text = { Text("안에 있는 할 일은 지워지지 않고 '$to'(으)로 옮겨져요.") },
+            dismissButton = { CancelButton(onClick = { deleting = null }) },
+            confirmButton = { Button(onClick = { deleting = null; vm.deleteCategory(del) }) { Text("삭제") } }
+        )
     }
 
     val target = colorFor

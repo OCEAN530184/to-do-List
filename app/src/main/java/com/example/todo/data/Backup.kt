@@ -18,7 +18,7 @@ object Backup {
         val comps = dao.getCompletions()
 
         val root = JSONObject()
-        root.put("version", 1)
+        root.put("version", 3)
 
         val so = JSONObject()
         so.put("name", s.name)
@@ -81,6 +81,17 @@ object Backup {
         for (x in comps) cpa.put(JSONObject().put("taskId", x.taskId).put("dateKey", x.dateKey).put("doneAt", x.doneAt))
         root.put("completions", cpa)
 
+        val fa = JSONArray()
+        for (f in dao.getNoteFolders()) fa.put(JSONObject().put("id", f.id).put("name", f.name).put("color", f.color))
+        root.put("noteFolders", fa)
+
+        val na = JSONArray()
+        for (n in dao.getNotes()) na.put(
+            JSONObject().put("id", n.id).put("folderId", n.folderId).put("title", n.title).put("body", n.body)
+                .put("createdAt", n.createdAt).put("updatedAt", n.updatedAt)
+        )
+        root.put("notes", na)
+
         return root.toString(2)
     }
 
@@ -91,11 +102,13 @@ object Backup {
             Category(it.getLong("id"), it.getString("name"), it.getLong("color"))
         }
         if (cats.isEmpty()) throw IllegalArgumentException("no categories")
+        // 버전 3부터 2번과 3번 칸의 자리가 바뀌어서, 이전 백업은 뜻에 맞게 옮겨 읽습니다.
+        val swap = root.optInt("version", 1) < 3
         val tasks = root.getJSONArray("tasks").objs().map {
             Task(
                 id = it.getLong("id"),
                 title = it.getString("title"),
-                priority = it.optInt("priority", 1),
+                priority = it.optInt("priority", 1).let { p -> if (swap && (p == 2 || p == 3)) 5 - p else p },
                 categoryId = it.optLong("categoryId", cats.first().id),
                 unit = it.optString("unit", "DAY"),
                 mode = it.optString("mode", "DATE"),
@@ -116,6 +129,22 @@ object Backup {
         }
         val comps = root.getJSONArray("completions").objs().map {
             Completion(it.getLong("taskId"), it.getString("dateKey"), it.optLong("doneAt", 0))
+        }
+        // 메모장이 생기기 전의 백업 파일에는 이 항목이 없습니다. 그때는 지금 메모를 그대로 둡니다.
+        val folders = root.optJSONArray("noteFolders")?.objs()?.map {
+            NoteFolder(it.getLong("id"), it.getString("name"), it.getLong("color"))
+        }
+        val folderIds = folders.orEmpty().map { it.id }.toSet()
+        val notes = root.optJSONArray("notes")?.objs()?.map {
+            val created = it.optLong("createdAt", System.currentTimeMillis())
+            Note(
+                id = it.getLong("id"),
+                folderId = it.optLong("folderId", 0).takeIf { f -> f in folderIds } ?: 0L,
+                title = it.optString("title", ""),
+                body = it.optString("body", ""),
+                createdAt = created,
+                updatedAt = it.optLong("updatedAt", created)
+            )
         }
         val d = Settings()
         val so = root.optJSONObject("settings")
@@ -144,6 +173,11 @@ object Backup {
             dndEnd = so.optString("dndEnd", d.dndEnd)
         )
 
+        // 텃밭 디자인 이전(1)의 백업이면 색상만 새 기본값으로 바꿔서 불러옵니다.
+        val result = if (root.optInt("version", 1) < 2) s.copy(
+            theme = "GARDEN", bgColor = 0L, footerColor = 0L, buttonColor = 0L, textColor = 0L, pointColor = 0L
+        ) else s
+
         val dao = db.dao()
         db.withTransaction {
             dao.clearTasks()
@@ -153,7 +187,13 @@ object Backup {
             dao.insertMemos(memos)
             dao.insertSubTasks(subs)
             dao.insertCompletions(comps)
+            if (folders != null && notes != null) {
+                dao.clearNotes()
+                dao.clearNoteFolders()
+                dao.insertNoteFolders(folders)
+                dao.insertNotes(notes)
+            }
         }
-        return s
+        return result
     }
 }

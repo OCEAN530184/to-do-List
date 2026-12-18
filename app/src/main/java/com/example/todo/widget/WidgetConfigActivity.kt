@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,7 +55,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 var kind by remember { mutableStateOf(WidgetPrefs.getString(this@WidgetConfigActivity, "kind_$wid", "DAY")) }
                 var tag by remember { mutableStateOf(WidgetPrefs.getLong(this@WidgetConfigActivity, "tag_$wid", 0L)) }
                 val scope = rememberCoroutineScope()
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp)) {
                     Text("단위별 위젯 설정", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(16.dp))
                     Text("보여줄 단위", style = MaterialTheme.typography.labelLarge)
@@ -84,7 +85,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(20.dp)
                     ) { Text("완료") }
                 }
             }

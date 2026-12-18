@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -68,7 +69,7 @@ import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-val RED = Color(0xFFE07070)
+val RED = Color(0xFFC62F2F)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +84,7 @@ fun AppChip(label: String, selected: Boolean, dotColor: Long? = null, onClick: (
         shape = RoundedCornerShape(10.dp),
         colors = FilterChipDefaults.filterChipColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            labelColor = MaterialTheme.colorScheme.onSurface,
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
         ),
@@ -90,9 +92,15 @@ fun AppChip(label: String, selected: Boolean, dotColor: Long? = null, onClick: (
     )
 }
 
+/** 칩 묶음. 기본은 줄바꿈이라 옆으로 밀지 않아도 다 보이고, 개수가 많은 곳만 wrap = false (옆으로 밀기) */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChipRow(content: @Composable RowScope.() -> Unit) {
-    Row(
+fun ChipRow(wrap: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    if (wrap) FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) { content() }
+    else Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -149,9 +157,8 @@ fun TaskRow(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(checked = done, onCheckedChange = { onToggle() })
-        Box(Modifier.width(3.dp).height(30.dp).background(Color(cat?.color ?: 0xFFCCCCCCL)))
-        Spacer(Modifier.width(10.dp))
+        TomatoCheck(done, tomatoColor(task.priority), onToggle)
+        Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 task.title,
@@ -166,13 +173,17 @@ fun TaskRow(
                 },
                 fontWeight = if (overdue) androidx.compose.ui.text.font.FontWeight.SemiBold else null
             )
-            Text(
-                meta,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.outline
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(Color(cat?.color ?: 0xFFCCCCCCL)))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    meta,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
         }
     }
 }
@@ -197,7 +208,7 @@ fun pickTime(ctx: Context, initial: String?, onPick: (String) -> Unit) {
 
 /**
  * 길게 눌러서 끌면 순서를 바꿀 수 있는 목록.
- * 각 줄 높이는 57dp로 고정되어 있고, 놓으면 onReorder 로 새 순서가 전달됩니다.
+ * 각 줄 높이는 60dp로 고정되어 있고, 놓으면 onReorder 로 새 순서가 전달됩니다.
  */
 @Composable
 fun ReorderColumn(
@@ -206,7 +217,7 @@ fun ReorderColumn(
     onReorder: (List<Task>) -> Unit,
     rowContent: @Composable (Task) -> Unit
 ) {
-    val rowH = 57.dp
+    val rowH = 60.dp
     val rowPx = with(LocalDensity.current) { rowH.toPx() }
     val haptic = LocalHapticFeedback.current
     var pending by remember { mutableStateOf<List<Long>?>(null) }
@@ -322,7 +333,7 @@ fun RgbPickerDialog(initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit
                     Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(Color(r, g, b))
                 )
                 Spacer(Modifier.height(8.dp))
@@ -343,7 +354,7 @@ fun RgbPickerDialog(initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit
                     label = { Text("HEX") },
                     prefix = { Text("#") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -360,10 +371,11 @@ fun RgbPickerDialog(initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit
 
 /** 취소 버튼: 초록(포인트 색) 배경 + 흰 글씨 */
 @Composable
-fun CancelButton(text: String = "취소", onClick: () -> Unit) {
+fun CancelButton(text: String = "취소", modifier: Modifier = Modifier, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.secondary,
             contentColor = MaterialTheme.colorScheme.onSecondary
