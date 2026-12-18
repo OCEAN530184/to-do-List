@@ -62,7 +62,7 @@ fun MatrixScreen(data: Data, today: LocalDate, onQuadrant: (Int) -> Unit) {
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Tomato(tomatoColor(0), size = 20.dp)
+                Tomato(tomatoOf(0), size = 20.dp)
                 Spacer(Modifier.width(8.dp))
                 Text("우선순위 없는 할 일 ${none.size}개", fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Text("›", fontSize = 20.sp, color = MaterialTheme.colorScheme.outline)
@@ -118,7 +118,7 @@ private fun Tile(p: Int, tasks: List<Task>, data: Data, modifier: Modifier, onCl
                     ?: data.subsOf(t).firstOrNull { !it.done }?.text
                     ?: data.memosOf(t).firstOrNull()?.text
                 Row(Modifier.fillMaxWidth().height(itemH)) {
-                    Tomato(tomatoColor(p), size = 18.dp)
+                    Tomato(tomatoOf(p), size = 18.dp)
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t.title, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

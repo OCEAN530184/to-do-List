@@ -6,7 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -32,8 +33,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,54 +52,159 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.example.todo.R
 
-private val LEAF = Color(0xFF2F6B3A)
-val TOMATO = Color(0xFFE5533D)
+/** 토마토 열 가지 색. 카테고리 · 폴더 색을 고를 때도 이 색이 나옵니다. */
+val PALETTE: List<Long> = listOf(
+    0xFFF0604DL, 0xFFF598A8L, 0xFFF79B45L, 0xFFF7CC4BL, 0xFFB4D45FL,
+    0xFF7CC08AL, 0xFF6CC7C4L, 0xFF7FB0E6L, 0xFFAE92DAL, 0xFFA87862L
+)
 
-/** 우선순위별 토마토 색: 1 빨강, 2 주황, 3 연두, 4 회녹, 없음 = 잎색 */
-fun tomatoColor(priority: Int): Color = when (priority) {
-    1 -> TOMATO
-    2 -> Color(0xFFE79A22)
-    3 -> Color(0xFF8DB23C)
-    4 -> Color(0xFF9DAE97)
-    else -> Color(0xFF6E9A66)
+private val TOMATO_FULL = listOf(
+    R.drawable.tomato_red,
+    R.drawable.tomato_pink,
+    R.drawable.tomato_orange,
+    R.drawable.tomato_yellow,
+    R.drawable.tomato_lime,
+    R.drawable.tomato_green,
+    R.drawable.tomato_mint,
+    R.drawable.tomato_blue,
+    R.drawable.tomato_purple,
+    R.drawable.tomato_brown
+)
+private val TOMATO_EMPTY = listOf(
+    R.drawable.tomato_red_empty,
+    R.drawable.tomato_pink_empty,
+    R.drawable.tomato_orange_empty,
+    R.drawable.tomato_yellow_empty,
+    R.drawable.tomato_lime_empty,
+    R.drawable.tomato_green_empty,
+    R.drawable.tomato_mint_empty,
+    R.drawable.tomato_blue_empty,
+    R.drawable.tomato_purple_empty,
+    R.drawable.tomato_brown_empty
+)
+
+private const val RED_TOMATO = 0
+
+/** 우선순위별 토마토: 1 빨강, 2 주황, 3 연두(덜 익음), 4 갈색(씨앗), 없음 = 노랑 */
+fun tomatoOf(priority: Int): Int = when (priority) {
+    1 -> RED_TOMATO
+    2 -> 2
+    3 -> 4
+    4 -> 9
+    else -> 3
 }
 
-/** filled 가 아니면 테두리만 그립니다. */
-@Composable
-fun Tomato(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp, filled: Boolean = true) {
-    Canvas(modifier.size(size)) {
-        val u = this.size.width / 24f
-        val center = Offset(12 * u, 14 * u)
-        if (filled) drawCircle(color, radius = 8.5f * u, center = center)
-        else drawCircle(color, radius = 7.6f * u, center = center, style = Stroke(width = 2f * u))
-        val leaf = Path().apply {
-            moveTo(12 * u, 9 * u)
-            lineTo(6.2f * u, 6.6f * u)
-            lineTo(10.8f * u, 5.8f * u)
-            lineTo(12 * u, 2f * u)
-            lineTo(13.2f * u, 5.8f * u)
-            lineTo(17.8f * u, 6.6f * u)
-            close()
+/** 고른 색과 가장 비슷한 토마토 (직접 고른 RGB 색도 열 가지 중 하나로) */
+fun tomatoFor(color: Long): Int {
+    fun ch(c: Long, shift: Int): Int = ((c shr shift) and 0xFF).toInt()
+    return PALETTE.indices.minByOrNull { i ->
+        listOf(16, 8, 0).sumOf { sh ->
+            val d = ch(PALETTE[i], sh) - ch(color, sh)
+            d * d
         }
-        drawPath(leaf, if (filled) LEAF else color)
-    }
+    } ?: RED_TOMATO
+}
+
+/** filled 가 아니면 속이 빈 토마토 */
+@Composable
+fun Tomato(kind: Int, modifier: Modifier = Modifier, size: Dp = 20.dp, filled: Boolean = true) {
+    Image(
+        painter = painterResource((if (filled) TOMATO_FULL else TOMATO_EMPTY)[kind]),
+        contentDescription = null,
+        modifier = modifier.size(size)
+    )
+}
+
+private val lineColor: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+
+/** 앱 전체에서 쓰는 입력창: 흰 바탕에 얇고 둥근 외곽선 */
+@Composable
+fun AppField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    prefix: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = false,
+    minLines: Int = 1
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        label = label,
+        placeholder = placeholder,
+        trailingIcon = trailingIcon,
+        prefix = prefix,
+        singleLine = singleLine,
+        minLines = minLines,
+        shape = RoundedCornerShape(18.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = Color.White,
+            unfocusedContainerColor = Color.White,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = lineColor,
+            focusedPlaceholderColor = MaterialTheme.colorScheme.outline,
+            unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline
+        )
+    )
+}
+
+/** 채운 버튼 (저장 · 완료 · 추가) */
+@Composable
+fun AppButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 46.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(18.dp),
+        content = content
+    )
+}
+
+/** 흰 바탕에 외곽선만 있는 버튼 (날짜 · 시간 고르기, 보조 동작) */
+@Composable
+fun AppOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 46.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Color.White,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        border = BorderStroke(1.dp, lineColor),
+        content = content
+    )
 }
 
 /** 체크박스 대신 쓰는 토마토. 다 하면 빨갛게 익습니다. 누르는 영역은 48dp. */
 @Composable
-fun TomatoCheck(checked: Boolean, color: Color, onToggle: () -> Unit) {
+fun TomatoCheck(checked: Boolean, kind: Int, onToggle: () -> Unit) {
     Box(
         Modifier
             .size(48.dp)
@@ -101,7 +212,7 @@ fun TomatoCheck(checked: Boolean, color: Color, onToggle: () -> Unit) {
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() }),
         contentAlignment = Alignment.Center
     ) {
-        Tomato(if (checked) TOMATO else color, size = 26.dp, filled = checked)
+        Tomato(if (checked) RED_TOMATO else kind, size = 28.dp, filled = checked)
     }
 }
 
@@ -148,7 +259,7 @@ fun AppSheet(
 fun AppPage(visible: Boolean, onBack: () -> Unit, content: @Composable () -> Unit) {
     BackHandler(enabled = visible) { onBack() }
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().padding(top = 8.dp)) { content() }
         }
     }

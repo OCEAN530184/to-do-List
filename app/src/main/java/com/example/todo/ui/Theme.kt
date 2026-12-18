@@ -66,8 +66,8 @@ fun appColors(s: Settings): AppColors {
     }
     val bg = ov(s.bgColor) ?: p.bg
     val text = ov(s.textColor) ?: p.text
-    val garden = s.theme == "GARDEN"
-    val footer = ov(s.footerColor) ?: if (garden) Color.White else bg
+    val cozy = s.theme == "GARDEN" || s.theme == "TOMATO"   // 색 바탕 + 흰 카드
+    val footer = ov(s.footerColor) ?: if (cozy) Color.White else bg
     val btn = ov(s.buttonColor)
     val point = ov(s.pointColor) ?: Color(0xFF4E7F45)
     val accent = btn ?: p.accent
@@ -75,8 +75,8 @@ fun appColors(s: Settings): AppColors {
     val on = if (btn != null) onColor(btn) else p.onAccent
     return AppColors(
         accent, soft, on, bg, footer, text, point, onColor(point),
-        window = if (garden) Color.Transparent else Color.White.copy(alpha = 0.6f),
-        windowSolid = if (garden) Color.White else lerp(bg, Color.White, 0.6f),
+        window = if (cozy) Color.Transparent else Color.White.copy(alpha = 0.6f),
+        windowSolid = if (cozy) Color.White else lerp(bg, Color.White, 0.6f),
         // 바탕이 흰색에 가까우면 카드가 안 보여서 옅은 색을 씁니다.
         card = if (lum(bg) > 0.97f) soft else Color.White
     )

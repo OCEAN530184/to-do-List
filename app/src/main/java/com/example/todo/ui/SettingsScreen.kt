@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,7 +102,7 @@ fun SettingsScreen(
             text = { Text("현재 데이터가 백업 파일의 내용으로 모두 바뀌어요.") },
             dismissButton = { CancelButton(onClick = { pendingImport = null }) },
             confirmButton = {
-                Button(onClick = {
+                AppButton(onClick = {
                     pendingImport = null
                     scope.launch {
                         val text = withContext(Dispatchers.IO) {

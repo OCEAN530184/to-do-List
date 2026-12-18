@@ -19,8 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,11 +74,10 @@ fun TagScreen(
         }
         AnimatedVisibility(visible = showTools) {
             Column {
-                OutlinedTextField(
+                AppField(
                     value = query,
                     onValueChange = { query = it.replace("\n", "") },
                     placeholder = { Text("검색 (제목·메모)") },
-                    shape = RoundedCornerShape(20.dp),
                     singleLine = true,
                     trailingIcon = if (query.isEmpty()) null else {
                         { TextButton(onClick = { query = "" }) { Text("지우기") } }
@@ -169,7 +166,7 @@ private fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun GroupHeader(title: String, color: Long, count: Int) {
     Row(Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(color)))
+        Tomato(tomatoFor(color), size = 22.dp)
         Spacer(Modifier.width(6.dp))
         Text(
             "$title  $count",
@@ -180,10 +177,9 @@ private fun GroupHeader(title: String, color: Long, count: Int) {
 
 @Composable
 private fun MoreButton(lim: Int, total: Int, onClick: () -> Unit) {
-    OutlinedButton(
+    AppOutlinedButton(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-        shape = RoundedCornerShape(20.dp)
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
     ) { Text("더보기 · ${minOf(10, total - lim)}개 더 (남은 ${total - lim}개)") }
 }
 

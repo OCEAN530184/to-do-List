@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Category::class, Task::class, Memo::class, SubTask::class, Completion::class, NoteFolder::class, Note::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class TodoDatabase : RoomDatabase() {
@@ -41,13 +41,20 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /** 3 → 4: 폴더 안에 폴더를 넣을 수 있게 합니다. 기존 폴더는 모두 맨 바깥에 둡니다. */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `note_folders` ADD COLUMN `parentId` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): TodoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).addCallback(object : RoomDatabase.Callback() {
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
                         listOf(

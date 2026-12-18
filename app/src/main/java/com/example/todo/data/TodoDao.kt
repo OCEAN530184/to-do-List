@@ -142,6 +142,9 @@ interface TodoDao {
     @Delete
     suspend fun deleteNoteFolder(folder: NoteFolder)
 
+    @Query("UPDATE note_folders SET parentId = :to WHERE parentId = :from")
+    suspend fun moveNoteFolders(from: Long, to: Long)
+
     @Query("DELETE FROM note_folders")
     suspend fun clearNoteFolders()
 

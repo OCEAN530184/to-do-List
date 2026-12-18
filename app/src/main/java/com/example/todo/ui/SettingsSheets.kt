@@ -15,10 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,11 +33,6 @@ import androidx.compose.ui.unit.sp
 import com.example.todo.data.Category
 import com.example.todo.data.Settings
 import com.example.todo.domain.Data
-
-val PALETTE = listOf(
-    0xFFA9C1E6L, 0xFFF2BCBCL, 0xFFB2DCBFL, 0xFFF3DC9BL, 0xFFD7C4ECL,
-    0xFFF5C9A0L, 0xFF9FD3D6L, 0xFFC9D6A3L, 0xFFE8B4D0L, 0xFFB8B8C8L
-)
 
 private fun hexOf(c: Color): String = "#%06X".format(c.toArgb() and 0xFFFFFF)
 
@@ -70,7 +62,7 @@ private fun ColorRow(label: String, color: Color, isSet: Boolean, onEdit: () -> 
             )
         }
         if (isSet) TextButton(onClick = onReset) { Text("기본값") }
-        Button(onClick = onEdit, shape = RoundedCornerShape(20.dp)) { Text("변경") }
+        AppButton(onClick = onEdit) { Text("변경") }
     }
 }
 
@@ -87,7 +79,7 @@ fun ColorSettingsSheet(vm: TodoViewModel, settings: Settings) {
 
         SectionLabel("테마 (고르면 아래 색상이 기본값으로 돌아가요)")
         ChipRow {
-            listOf("GARDEN" to "토마토 텃밭", "TOMATO" to "토마토 가든", "BLUE" to "화이트·블루", "BLACK" to "화이트·블랙", "YELLOW" to "화이트·노랑").forEach { (v, l) ->
+            listOf("TOMATO" to "토마토 가든", "GARDEN" to "토마토 텃밭", "BLUE" to "화이트·블루", "BLACK" to "화이트·블랙", "YELLOW" to "화이트·노랑").forEach { (v, l) ->
                 AppChip(l, settings.theme == v && noOverride) {
                     vm.updateSettings { s ->
                         s.copy(theme = v, bgColor = 0L, footerColor = 0L, buttonColor = 0L, textColor = 0L, pointColor = 0L)
@@ -114,11 +106,10 @@ fun ColorSettingsSheet(vm: TodoViewModel, settings: Settings) {
         }
 
         Spacer(Modifier.height(16.dp))
-        Button(
+        AppButton(
             onClick = {
                 vm.updateSettings { it.copy(bgColor = 0L, footerColor = 0L, buttonColor = 0L, textColor = 0L, pointColor = 0L) }
-            },
-            shape = RoundedCornerShape(20.dp)
+            }
         ) { Text("모두 기본값으로") }
     }
 
@@ -154,18 +145,20 @@ private fun CategoryRow(cat: Category, canDelete: Boolean, onRename: (String) ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(Color(cat.color)).clickable(onClick = onColor))
-        OutlinedTextField(
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "색 바꾸기", onClick = onColor),
+            contentAlignment = Alignment.Center
+        ) { Tomato(tomatoFor(cat.color), size = 34.dp) }
+        AppField(
             value = name,
             onValueChange = {
                 val v = it.replace("\n", "")
                 name = v
                 if (v.isNotBlank()) onRename(v)
             },
-            shape = RoundedCornerShape(20.dp),
             modifier = Modifier.weight(1f)
         )
-        TextButton(onClick = onDelete, enabled = canDelete) { Text("삭제") }
+        TextButton(onClick = onDelete, enabled = canDelete) { Text("삭제", color = if (canDelete) RED else MaterialTheme.colorScheme.outline) }
     }
 }
 
@@ -182,16 +175,19 @@ fun CategoryColorDialog(current: Long, onDismiss: () -> Unit, onPick: (Long) -> 
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PALETTE.chunked(5).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { c ->
-                                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(c)).clickable { onPick(c) })
+                                Box(
+                                    Modifier.size(44.dp).clip(CircleShape).clickable { onPick(c) },
+                                    contentAlignment = Alignment.Center
+                                ) { Tomato(tomatoFor(c), size = 40.dp) }
                             }
                         }
                     }
                 }
             },
             dismissButton = { CancelButton("닫기", onClick = onDismiss) },
-            confirmButton = { Button(onClick = { rgb = true }, shape = RoundedCornerShape(20.dp)) { Text("RGB로 직접 선택") } }
+            confirmButton = { AppButton(onClick = { rgb = true }) { Text("RGB로 직접 선택") } }
         )
     }
 }
@@ -223,18 +219,19 @@ fun CategorySettingsSheet(vm: TodoViewModel, data: Data) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(newColor)).clickable { pickNew = true })
-            OutlinedTextField(
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "색 고르기") { pickNew = true },
+                contentAlignment = Alignment.Center
+            ) { Tomato(tomatoFor(newColor), size = 34.dp) }
+            AppField(
                 value = newName,
                 onValueChange = { newName = it.replace("\n", "") },
                 placeholder = { Text("카테고리 이름") },
-                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.weight(1f)
             )
-            Button(
+            AppButton(
                 enabled = newName.isNotBlank(),
-                onClick = { vm.addCategory(newName.trim(), newColor); newName = "" },
-                shape = RoundedCornerShape(20.dp)
+                onClick = { vm.addCategory(newName.trim(), newColor); newName = "" }
             ) { Text("추가") }
         }
     }
@@ -247,7 +244,7 @@ fun CategorySettingsSheet(vm: TodoViewModel, data: Data) {
             title = { Text("'${del.name}' 카테고리를 삭제할까요?") },
             text = { Text("안에 있는 할 일은 지워지지 않고 '$to'(으)로 옮겨져요.") },
             dismissButton = { CancelButton(onClick = { deleting = null }) },
-            confirmButton = { Button(onClick = { deleting = null; vm.deleteCategory(del) }) { Text("삭제") } }
+            confirmButton = { AppButton(onClick = { deleting = null; vm.deleteCategory(del) }) { Text("삭제") } }
         )
     }
 

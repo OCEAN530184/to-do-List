@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,7 +71,7 @@ fun QuadrantSheet(
     val list = quadrantTasks(data, p, today)
     SheetBody(
         header = {
-            Tomato(tomatoColor(p), size = 26.dp)
+            Tomato(tomatoOf(p), size = 26.dp)
             Spacer(Modifier.width(8.dp))
             Text(
                 if (p == 0) "우선순위 없음" else QUADRANTS[p - 1],
@@ -84,7 +81,7 @@ fun QuadrantSheet(
             Text("${list.size}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.outline)
         },
         footer = {
-            Button(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("+ 여기에 추가") }
+            AppButton(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("+ 여기에 추가") }
         }
     ) {
         if (p != 0 || list.isNotEmpty()) {
@@ -125,8 +122,8 @@ fun DetailSheet(
             else Text("할 일", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.outline)
         },
         footer = {
-            OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("수정") }
-            Button(onClick = onToggleTask, modifier = Modifier.weight(1f)) { Text(if (done) "완료 취소" else "완료") }
+            AppOutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("수정") }
+            AppButton(onClick = onToggleTask, modifier = Modifier.weight(1f)) { Text(if (done) "완료 취소" else "완료") }
         }
     ) {
         Text(
@@ -147,7 +144,7 @@ fun DetailSheet(
             SectionLabel("하위 작업")
             subs.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TomatoCheck(s.done, tomatoColor(task.priority)) { onToggleSub(s) }
+                    TomatoCheck(s.done, tomatoOf(task.priority)) { onToggleSub(s) }
                     Text(
                         s.text,
                         textDecoration = if (s.done) TextDecoration.LineThrough else null,
@@ -177,248 +174,6 @@ fun DetailSheet(
                 color = MaterialTheme.colorScheme.outline
             )
         }
-    }
-}
-
-private data class SubDraft(val text: String, val done: Boolean)
-
-@Composable
-fun EditSheet(
-    existing: Task?,
-    defaultPriority: Int,
-    defaultDate: LocalDate?,
-    data: Data,
-    today: LocalDate,
-    onSave: (Task, Task?, List<String>, List<Pair<String, Boolean>>) -> Unit,
-    onDelete: (Long) -> Unit,
-    onCancel: () -> Unit,
-    onDone: () -> Unit
-) {
-    val ctx = LocalContext.current
-    val ex = existing
-    var title by remember { mutableStateOf(ex?.title ?: "") }
-    var priority by remember { mutableIntStateOf(ex?.priority ?: defaultPriority) }
-    var catId by remember { mutableLongStateOf(ex?.categoryId ?: data.cats.firstOrNull()?.id ?: 1L) }
-    var unit by remember { mutableStateOf(ex?.unit ?: "DAY") }
-    var repeat by remember { mutableStateOf(ex != null && ex.mode == "REPEAT") }
-    var weekdays by remember { mutableIntStateOf(if (ex != null && ex.unit != "MONTH") ex.weekdays else 0) }
-    var monthDays by remember {
-        mutableIntStateOf(
-            if (ex != null && ex.unit == "MONTH") {
-                if (ex.weekdays != 0) ex.weekdays else if (ex.dayOfMonth > 0) (1 shl (ex.dayOfMonth - 1)) else 0
-            } else 0
-        )
-    }
-    // 날짜 지정과 반복 모두 "기간"(시작일~종료일)을 가집니다. 기존 반복 할 일은 등록일을 시작일로 봅니다.
-    var start by remember {
-        mutableStateOf(
-            ex?.startDate
-                ?: ex?.let {
-                    java.time.Instant.ofEpochMilli(it.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
-                }
-                ?: (defaultDate ?: today).toString()
-        )
-    }
-    var end by remember { mutableStateOf(ex?.endDate ?: "") }
-    var time by remember { mutableStateOf(ex?.time ?: "") }
-    val subs = remember {
-        mutableStateListOf<SubDraft>().also { l ->
-            if (ex != null) data.subsOf(ex).forEach { l.add(SubDraft(it.text, it.done)) }
-        }
-    }
-    val memos = remember {
-        mutableStateListOf<String>().also { l ->
-            if (ex != null) data.memosOf(ex).forEach { l.add(it.text) }
-        }
-    }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var confirmLeave by remember { mutableStateOf(false) }
-
-    // 쓰던 내용이 있으면 닫기 전에 한 번 물어봅니다.
-    val now = listOf(title, priority, catId, unit, repeat, weekdays, monthDays, start, end, time, subs.toList(), memos.toList())
-    val before = remember { now }
-    val leave: () -> Unit = { if (now != before) confirmLeave = true else onCancel() }
-    BackHandler { leave() }
-
-    val titleFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        if (ex == null) {
-            delay(350)
-            titleFocus.requestFocus()
-        }
-    }
-    val timeOk = time.isBlank() || Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(time)
-
-    val save: () -> Unit = {
-        val rep = repeat && unit != "NONE"
-        val s = if (unit != "NONE") start else null
-        val e0 = if (s != null) end.takeIf { it.isNotBlank() } else null
-        val e = if (e0 != null && s != null && e0 < s) s else e0
-        val base = ex ?: Task(title = "")
-        val task = base.copy(
-            title = title.trim(),
-            priority = priority,
-            categoryId = catId,
-            unit = unit,
-            mode = if (rep) "REPEAT" else "DATE",
-            weekdays = if (rep && unit == "MONTH") monthDays else if (rep) weekdays else 0,
-            dayOfMonth = 0,
-            startDate = s,
-            endDate = e,
-            time = time.ifBlank { null }
-        )
-        onSave(
-            task, ex,
-            memos.filter { it.isNotBlank() },
-            subs.filter { it.text.isNotBlank() }.map { it.text to it.done }
-        )
-        onDone()
-    }
-
-    SheetBody(
-        fill = true,
-        header = {
-            TextButton(onClick = leave) { Text("‹ 뒤로") }
-            Text(
-                if (ex == null) "새 할 일" else "할 일 수정",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
-            )
-            if (ex != null) TextButton(onClick = { confirmDelete = true }) { Text("삭제", color = RED) }
-        },
-        // 취소 · 저장은 스크롤과 상관없이 항상 아래에 보입니다.
-        footer = {
-            CancelButton(modifier = Modifier.weight(1f), onClick = leave)
-            Button(enabled = title.isNotBlank() && timeOk, modifier = Modifier.weight(1f), onClick = save) { Text("저장") }
-        }
-    ) {
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it.replace("\n", "") },
-            label = { Text("제목") },
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth().focusRequester(titleFocus)
-        )
-
-        SectionLabel("우선순위")
-        ChipRow {
-            AppChip("없음", priority == 0) { priority = 0 }
-            (1..4).forEach { p -> AppChip(QUADRANTS[p - 1], priority == p) { priority = p } }
-        }
-        if (priority in 1..4) {
-            Text(QUADRANT_HINTS[priority - 1], fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
-        }
-
-        SectionLabel("카테고리")
-        ChipRow { data.cats.forEach { c -> AppChip(c.name, catId == c.id, dotColor = c.color) { catId = c.id } } }
-
-        SectionLabel("단위")
-        ChipRow {
-            listOf("MONTH" to "월", "WEEK" to "주", "DAY" to "일", "NONE" to "무기한").forEach { (v, l) ->
-                AppChip(l, unit == v) { unit = v }
-            }
-        }
-
-        if (unit != "NONE") {
-            SectionLabel("방식")
-            ChipRow {
-                AppChip("반복", repeat) { repeat = true }
-                AppChip("날짜 지정", !repeat) { repeat = false }
-            }
-            if (repeat) {
-                if (unit == "MONTH") {
-                    SectionLabel("매월 며칠 (여러 날 선택 가능, 선택 없으면 매일)")
-                    DayGrid(monthDays) { day -> monthDays = monthDays xor (1 shl (day - 1)) }
-                } else {
-                    SectionLabel("요일 (선택 없으면 매일)")
-                    ChipRow {
-                        WEEKDAY_NAMES.forEachIndexed { i, n ->
-                            AppChip(n, ((weekdays shr i) and 1) == 1) { weekdays = weekdays xor (1 shl i) }
-                        }
-                    }
-                }
-            }
-            if (!repeat) {
-                SectionLabel("날짜")
-                ChipRow {
-                    listOf("오늘" to today, "내일" to today.plusDays(1), "다음 주" to today.plusWeeks(1)).forEach { (l, d) ->
-                        AppChip(l, start == d.toString() && end.isBlank()) { start = d.toString(); end = "" }
-                    }
-                }
-            }
-            SectionLabel(if (repeat) "반복 기간 (종료일을 비우면 계속 반복)" else "시작일 ~ 종료일 (하루면 종료일 비움)")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = { pickDate(ctx, LocalDate.parse(start)) {
-                    start = it.toString()
-                    if (end.isNotBlank() && end < start) end = ""
-                } }) { Text(start) }
-                Text("~")
-                OutlinedButton(onClick = {
-                    pickDate(ctx, if (end.isBlank()) LocalDate.parse(start) else LocalDate.parse(end)) { end = maxOf(it.toString(), start) }
-                }) { Text(if (end.isBlank()) (if (repeat) "계속" else "종료일 없음") else end) }
-                if (end.isNotBlank()) TextButton(onClick = { end = "" }) { Text("지우기") }
-            }
-        }
-
-        SectionLabel("시간 (선택)")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = { pickTime(ctx, time.ifBlank { null }) { time = it } }) {
-                Text(if (time.isBlank()) "시간 없음" else time)
-            }
-            if (time.isNotBlank()) TextButton(onClick = { time = "" }) { Text("지우기") }
-        }
-
-        SectionLabel("하위 작업")
-        subs.forEachIndexed { i, s ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TomatoCheck(s.done, tomatoColor(priority)) { subs[i] = subs[i].copy(done = !s.done) }
-                OutlinedTextField(
-                    value = s.text,
-                    onValueChange = { subs[i] = subs[i].copy(text = it.replace("\n", "")) },
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = { subs.removeAt(i) }) { Text("✕", color = MaterialTheme.colorScheme.outline) }
-            }
-        }
-        OutlinedButton(onClick = { subs.add(SubDraft("", false)) }, shape = RoundedCornerShape(20.dp)) { Text("+ 하위 작업") }
-
-        SectionLabel("메모")
-        memos.forEachIndexed { i, m ->
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(bottom = 6.dp)) {
-                OutlinedTextField(
-                    value = m,
-                    onValueChange = { memos[i] = it },
-                    minLines = 3,
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = { memos.removeAt(i) }) { Text("✕") }
-            }
-        }
-        OutlinedButton(onClick = { memos.add("") }, shape = RoundedCornerShape(20.dp)) { Text("+ 메모") }
-
-    }
-
-    if (confirmLeave) {
-        AlertDialog(
-            onDismissRequest = { confirmLeave = false },
-            title = { Text("저장하지 않고 닫을까요?") },
-            text = { Text("지금까지 쓴 내용이 사라져요.") },
-            dismissButton = { CancelButton("계속 쓰기") { confirmLeave = false } },
-            confirmButton = { Button(onClick = { confirmLeave = false; onCancel() }) { Text("닫기") } }
-        )
-    }
-    if (confirmDelete && ex != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("삭제할까요?") },
-            text = { Text("'${ex.title}' 과(와) 메모, 완료 기록이 모두 지워져요.") },
-            dismissButton = { CancelButton(onClick = { confirmDelete = false }) },
-            confirmButton = {
-                Button(onClick = { confirmDelete = false; onDelete(ex.id) }, shape = RoundedCornerShape(20.dp)) { Text("삭제") }
-            }
-        )
     }
 }
 
@@ -486,13 +241,13 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
             SectionLabel("요약 알림")
             SwitchRow("아침 요약", "오늘 할 일 개수를 알려줘요", settings.morningOn) { v -> onChange { it.copy(morningOn = v) } }
             if (settings.morningOn) {
-                Button(onClick = { pickTime(ctx, settings.morningTime) { t -> onChange { it.copy(morningTime = t) } } }) {
+                AppButton(onClick = { pickTime(ctx, settings.morningTime) { t -> onChange { it.copy(morningTime = t) } } }) {
                     Text(settings.morningTime)
                 }
             }
             SwitchRow("저녁 리마인더", "아직 못 한 할 일이 있으면 알려줘요", settings.eveningOn) { v -> onChange { it.copy(eveningOn = v) } }
             if (settings.eveningOn) {
-                Button(onClick = { pickTime(ctx, settings.eveningTime) { t -> onChange { it.copy(eveningTime = t) } } }) {
+                AppButton(onClick = { pickTime(ctx, settings.eveningTime) { t -> onChange { it.copy(eveningTime = t) } } }) {
                     Text(settings.eveningTime)
                 }
             }
@@ -501,11 +256,11 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
             SwitchRow("방해 금지 시간", "이 시간에는 알림을 보내지 않아요", settings.dndOn) { v -> onChange { it.copy(dndOn = v) } }
             if (settings.dndOn) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { pickTime(ctx, settings.dndStart) { t -> onChange { it.copy(dndStart = t) } } }) {
+                    AppButton(onClick = { pickTime(ctx, settings.dndStart) { t -> onChange { it.copy(dndStart = t) } } }) {
                         Text(settings.dndStart)
                     }
                     Text("~")
-                    Button(onClick = { pickTime(ctx, settings.dndEnd) { t -> onChange { it.copy(dndEnd = t) } } }) {
+                    AppButton(onClick = { pickTime(ctx, settings.dndEnd) { t -> onChange { it.copy(dndEnd = t) } } }) {
                         Text(settings.dndEnd)
                     }
                 }
@@ -521,11 +276,11 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
                 color = MaterialTheme.colorScheme.outline
             )
             ChipRow {
-                Button(onClick = {
+                AppButton(onClick = {
                     onRequestPerm()
                     enabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
                 }) { Text("권한 요청") }
-                Button(onClick = {
+                AppButton(onClick = {
                     val i = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -534,14 +289,14 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
             }
             ChipRow {
                 if (!exactOk && Build.VERSION.SDK_INT >= 31) {
-                    Button(onClick = {
+                    AppButton(onClick = {
                         val i = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
                             .setData(Uri.parse("package:" + ctx.packageName))
                         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         ctx.startActivity(i)
                     }) { Text("정확한 알람 허용") }
                 }
-                Button(onClick = {
+                AppButton(onClick = {
                     val i = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     ctx.startActivity(i)
@@ -549,18 +304,16 @@ fun NotifSheet(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, o
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                AppButton(
                     onClick = { Notifier.show(ctx, settings, "테스트 알림", "이렇게 알림이 와요", null, 9999) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(20.dp)
+                    modifier = Modifier.weight(1f)
                 ) { Text("바로 테스트") }
-                Button(
+                AppButton(
                     onClick = {
                         NotifScheduler.scheduleTest(ctx)
                         info = "10초 뒤에 알림이 와요. 앱을 닫고 기다려 보세요."
                     },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(20.dp)
+                    modifier = Modifier.weight(1f)
                 ) { Text("10초 뒤 테스트") }
             }
             if (info != null) {

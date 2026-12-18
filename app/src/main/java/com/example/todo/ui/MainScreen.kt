@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +77,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
     val notes by vm.notes.collectAsStateWithLifecycle()
     val noteFolders by vm.noteFolders.collectAsStateWithLifecycle()
     var homeNotes by rememberSaveable { mutableStateOf(false) }   // 홈: false = 매트릭스, true = 전체 메모
+    var noteFolder by rememberSaveable { mutableLongStateOf(0L) }   // 메모 탭에서 열어 둔 폴더
     var noteDraft by remember { mutableStateOf<NoteDraft?>(null) }
 
     val scope = rememberCoroutineScope()
@@ -117,27 +118,33 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
     )
     // 다른 탭에서 뒤로가기를 누르면 앱이 꺼지지 않고 홈으로 갑니다.
     BackHandler(enabled = tab != 0) { tab = 0 }
+    // 메모 폴더 안에서는 한 폴더씩 바깥으로
+    BackHandler(enabled = tab == 3 && noteFolder != 0L) {
+        noteFolder = noteFolders.firstOrNull { it.id == noteFolder }?.parentId ?: 0L
+    }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                NavigationBar(
-                    modifier = Modifier.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
-                    containerColor = app.footer
-                ) {
-                    tabs.forEachIndexed { i, (icon, label) ->
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                            ),
-                            icon = { Icon(painterResource(icon), contentDescription = null) },
-                            label = { Text(label, fontSize = 12.sp, maxLines = 1) }
-                        )
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NavigationBar(
+                        containerColor = app.footer
+                    ) {
+                        tabs.forEachIndexed { i, (icon, label) ->
+                            NavigationBarItem(
+                                selected = tab == i,
+                                onClick = { tab = i },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                ),
+                                icon = { Icon(painterResource(icon), contentDescription = null) },
+                                label = { Text(label, fontSize = 12.sp, maxLines = 1) }
+                            )
+                        }
                     }
                 }
             },
@@ -146,7 +153,9 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                 if (tab != 4) FloatingActionButton(
                     onClick = {
                         // 메모 화면에서는 + 가 새 메모, 나머지 화면에서는 새 할 일
-                        if (tab == 3 || (tab == 0 && homeNotes)) noteDraft = NoteDraft.new(0L)
+                        // 메모 탭에서 폴더를 열어 뒀으면 그 폴더에 써집니다.
+                        if (tab == 3) noteDraft = NoteDraft.new(noteFolders.firstOrNull { it.id == noteFolder }?.id ?: 0L)
+                        else if (tab == 0 && homeNotes) noteDraft = NoteDraft.new(0L)
                         else edit = EditRequest(null, 0, if (tab == 1) calSelected else today)
                     },
                     shape = CircleShape,
@@ -186,9 +195,10 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                             onReorder = { vm.reorder(it) }
                         )
                         3 -> NoteFoldersScreen(
-                            vm, notes, noteFolders,
-                            onOpen = { noteDraft = NoteDraft.of(it) },
-                            onAdd = { noteDraft = NoteDraft.new(it) }
+                            vm, notes, noteFolders, today,
+                            current = noteFolder,
+                            onMove = { noteFolder = it },
+                            onOpen = { noteDraft = NoteDraft.of(it) }
                         )
                         else -> SettingsScreen(
                             vm, settings,
@@ -286,6 +296,8 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                         defaultDate = e.date,
                         data = data,
                         today = today,
+                        settings = settings,
+                        onSettings = { f -> vm.updateSettings(true, f) },
                         onSave = { task, prev, memos, subs -> vm.saveTask(task, prev, memos, subs) },
                         onDelete = { id ->
                             vm.deleteTask(id)

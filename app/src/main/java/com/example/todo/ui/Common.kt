@@ -3,6 +3,7 @@ package com.example.todo.ui
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,7 +49,6 @@ import java.time.LocalTime
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
@@ -79,16 +80,16 @@ fun AppChip(label: String, selected: Boolean, dotColor: Long? = null, onClick: (
         onClick = onClick,
         label = { Text(label, fontSize = 13.sp) },
         leadingIcon = if (dotColor != null) {
-            { Box(Modifier.size(8.dp).clip(CircleShape).background(Color(dotColor))) }
+            { Tomato(tomatoFor(dotColor), size = 18.dp) }
         } else null,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            containerColor = Color.White,
             labelColor = MaterialTheme.colorScheme.onSurface,
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
         ),
-        border = null
+        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
     )
 }
 
@@ -157,7 +158,7 @@ fun TaskRow(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TomatoCheck(done, tomatoColor(task.priority), onToggle)
+        TomatoCheck(done, tomatoOf(task.priority), onToggle)
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -340,7 +341,7 @@ fun RgbPickerDialog(initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit
                 ChannelSlider("R", r) { r = it; sync() }
                 ChannelSlider("G", g) { g = it; sync() }
                 ChannelSlider("B", b) { b = it; sync() }
-                OutlinedTextField(
+                AppField(
                     value = hex,
                     onValueChange = { v ->
                         val h = v.uppercase().filter { it in "0123456789ABCDEF" }.take(6)
@@ -354,14 +355,13 @@ fun RgbPickerDialog(initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit
                     label = { Text("HEX") },
                     prefix = { Text("#") },
                     singleLine = true,
-                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         dismissButton = { CancelButton(onClick = onDismiss) },
         confirmButton = {
-            Button(onClick = {
+            AppButton(onClick = {
                 onPick(0xFF000000L or (r.toLong() shl 16) or (g.toLong() shl 8) or b.toLong())
             }) { Text("저장") }
         }
@@ -374,8 +374,8 @@ fun RgbPickerDialog(initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit
 fun CancelButton(text: String = "취소", modifier: Modifier = Modifier, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        modifier = modifier.heightIn(min = 46.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.secondary,
             contentColor = MaterialTheme.colorScheme.onSecondary
@@ -395,8 +395,9 @@ fun DayGrid(mask: Int, onToggle: (Int) -> Unit) {
                         val on = ((mask shr (day - 1)) and 1) == 1
                         Box(
                             Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable { onToggle(day) },
                             contentAlignment = Alignment.Center
@@ -408,7 +409,7 @@ fun DayGrid(mask: Int, onToggle: (Int) -> Unit) {
                             )
                         }
                     } else {
-                        Spacer(Modifier.size(38.dp))
+                        Spacer(Modifier.weight(1f).height(40.dp))
                     }
                 }
             }

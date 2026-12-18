@@ -114,18 +114,19 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deleteNoteById(id) }
     }
 
-    fun addNoteFolder(name: String, color: Long) {
-        viewModelScope.launch { dao.insertNoteFolder(NoteFolder(name = name, color = color)) }
+    fun addNoteFolder(name: String, color: Long, parentId: Long) {
+        viewModelScope.launch { dao.insertNoteFolder(NoteFolder(name = name, color = color, parentId = parentId)) }
     }
 
     fun updateNoteFolder(folder: NoteFolder) {
         viewModelScope.launch { dao.updateNoteFolder(folder) }
     }
 
-    /** 폴더만 지우고, 안에 있던 메모는 미분류로 옮깁니다. */
+    /** 폴더만 지우고, 안에 있던 메모와 폴더는 한 칸 바깥으로 옮깁니다. */
     fun deleteNoteFolder(folder: NoteFolder) {
         viewModelScope.launch {
-            dao.moveNotes(folder.id, 0L)
+            dao.moveNotes(folder.id, folder.parentId)
+            dao.moveNoteFolders(folder.id, folder.parentId)
             dao.deleteNoteFolder(folder)
         }
     }

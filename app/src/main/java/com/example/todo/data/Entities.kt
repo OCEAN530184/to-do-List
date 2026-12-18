@@ -1,5 +1,6 @@
 package com.example.todo.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -89,12 +90,13 @@ data class Completion(
     val doneAt: Long = System.currentTimeMillis()
 )
 
-/** 메모장 폴더 */
+/** 메모장 폴더. parentId 0 = 맨 바깥, 그 외에는 들어 있는 폴더 */
 @Entity(tableName = "note_folders")
 data class NoteFolder(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val color: Long
+    val color: Long,
+    @ColumnInfo(defaultValue = "0") val parentId: Long = 0
 )
 
 /** 메모장의 메모 (할 일에 붙는 Memo 와는 별개). folderId 0 = 미분류 */
