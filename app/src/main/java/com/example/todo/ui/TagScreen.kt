@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,15 +50,15 @@ fun TagScreen(
     onToggle: (Task, LocalDate) -> Unit,
     onReorder: (List<Task>) -> Unit
 ) {
-    var completed by rememberSaveable { mutableStateOf(false) }   // 할 일 / 완료한 일
+    var show by rememberSaveable { mutableStateOf("ALL") }         // ALL 전체 / OPEN 할 일 / DONE 완료한 일
     var query by rememberSaveable { mutableStateOf("") }
     var catFilter by rememberSaveable { mutableStateOf<Long?>(null) }
     var sort by rememberSaveable { mutableStateOf("") }           // ""(등록순), NAME, PRIO
     var showTools by rememberSaveable { mutableStateOf(false) }
 
     val toolsActive = query.isNotBlank() || sort != ""
-    // 끌어서 순서 바꾸기는 "할 일"의 "등록순"일 때만
-    val canDrag = sort == "" && !completed
+    // 끌어서 순서 바꾸기는 "전체"와 "할 일"의 "등록순"일 때만
+    val canDrag = sort == "" && show != "DONE"
 
     fun matches(t: Task): Boolean =
         query.isBlank() || t.title.contains(query, true) || data.memosOf(t).any { it.text.contains(query, true) }
@@ -97,27 +97,29 @@ fun TagScreen(
             data.cats.forEach { c -> AppChip(c.name, catFilter == c.id, dotColor = c.color) { catFilter = c.id } }
         }
         ChipRow {
-            AppChip("할 일", !completed) { completed = false }
-            AppChip("완료한 일", completed) { completed = true }
+            listOf("ALL" to "전체", "OPEN" to "할 일", "DONE" to "완료한 일").forEach { (v, l) ->
+                AppChip(l, show == v) { show = v }
+            }
         }
 
         // 구분/태그가 바뀌면 스크롤과 "더보기" 상태가 처음으로 돌아갑니다.
-        key(completed, catFilter) {
+        key(show, catFilter) {
             val limits = remember { mutableStateMapOf<String, Int>() }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 88.dp)) {
                 val cats = data.cats.filter { catFilter == null || it.id == catFilter }
-                if (!completed) {
-                    // 반복 할 일은 가장 최근 날짜 하나만 보여줍니다.
+                if (show != "DONE") {
+                    // 반복 할 일은 가장 최근 날짜 하나만 보여줍니다. 전체에서는 완료한 일도 제자리에 함께 보입니다.
+                    val all = show == "ALL"
                     val dates = HashMap<Long, LocalDate?>()
                     val open = ArrayList<Task>()
                     for (t in data.tasks) {
                         if (!matches(t)) continue
                         if (t.isRepeat()) {
                             val d = t.latestDate(today) ?: continue
-                            if (data.isDone(t, d)) continue
+                            if (!all && data.isDone(t, d)) continue
                             dates[t.id] = d
                             open.add(t)
-                        } else if (!data.isDone(t, today)) {
+                        } else if (all || !data.isDone(t, today)) {
                             open.add(t)
                         }
                     }
@@ -210,8 +212,8 @@ private fun OpenGroup(
                 onClick = { onOpen(t, d) },
                 extra = d?.let { shortDate(it) }
             )
-    }
-    if (list.size > lim) MoreButton(lim, list.size) { limits[key] = lim + 10 }
+        }
+        if (list.size > lim) MoreButton(lim, list.size) { limits[key] = lim + 10 }
     }
 }
 
@@ -232,16 +234,18 @@ private fun DoneGroup(
     GroupCard {
         GroupHeader(title, color, list.size)
         list.take(lim).forEach { e ->
-            Column(Modifier.fillMaxWidth().height(60.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
                 TaskRow(
                     e.task, data, e.date, today,
                     onToggle = { onToggle(e.task, e.date ?: today) },
                     onClick = { onOpen(e.task, e.date) },
-                    extra = shortDate(e.date ?: e.sortDate)
+                    extra = shortDate(e.date ?: e.sortDate),
+                    // 반복 할 일은 날짜마다 한 줄씩이라 하위 작업은 개수만 보여줍니다.
+                    showSubs = e.date == null
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-    }
-    if (list.size > lim) MoreButton(lim, list.size) { limits[key] = lim + 10 }
+        }
+        if (list.size > lim) MoreButton(lim, list.size) { limits[key] = lim + 10 }
     }
 }

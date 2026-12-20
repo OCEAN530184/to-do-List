@@ -1,17 +1,49 @@
 package com.example.todo.widget
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.updateAll
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.text.Text
+import androidx.glance.text.TextDecoration
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import com.example.todo.Hooks
+import com.example.todo.MainActivity
 import com.example.todo.data.Settings
 import com.example.todo.data.SettingsStore
+import com.example.todo.data.Task
 import com.example.todo.data.TodoDatabase
 import com.example.todo.data.loadData
 import com.example.todo.data.toggleCompletion
 import com.example.todo.domain.Data
+import com.example.todo.ui.AppColors
+import com.example.todo.ui.tomatoOf
+import com.example.todo.ui.tomatoRes
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -68,5 +100,85 @@ class ChangeWeekAction : ActionCallback {
         WidgetPrefs.setInt(context, "off_$wid", cur + delta)
         WidgetBus.bump()
         WeeklyWidget().updateAll(context)
+    }
+}
+
+// ---------- 두 위젯이 함께 쓰는 모양
+
+class WidgetLook(val c: AppColors, val fs: Float) {
+    val ink = ColorProvider(c.text)
+    val muted = ColorProvider(c.text.copy(alpha = 0.7f))
+    val accent = ColorProvider(c.accent)
+}
+
+/** task 가 있으면 그 할 일을, 없으면 앱만 엽니다. */
+fun openApp(ctx: Context, taskId: Long? = null): Action = actionStartActivity(
+    Intent(ctx, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        data = Uri.parse("todo://widget/${taskId ?: 0L}")
+        if (taskId != null) putExtra(MainActivity.EXTRA_TASK_ID, taskId)
+    }
+)
+
+/** 바탕색 위에 흰 카드. 안쪽 목록은 손가락으로 밀어서 끝까지 볼 수 있습니다. */
+@Composable
+fun WidgetFrame(look: WidgetLook, header: @Composable () -> Unit, body: @Composable () -> Unit) {
+    Column(GlanceModifier.fillMaxSize().background(ColorProvider(look.c.bg)).cornerRadius(24.dp).padding(10.dp)) {
+        header()
+        Box(
+            GlanceModifier.fillMaxWidth().defaultWeight().background(ColorProvider(look.c.card)).cornerRadius(18.dp)
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+        ) { body() }
+    }
+}
+
+@Composable
+fun WidgetEmpty(look: WidgetLook, text: String = "할 일이 없어요") {
+    Text(
+        text,
+        modifier = GlanceModifier.padding(10.dp),
+        style = TextStyle(fontSize = look.fs.sp, color = look.muted)
+    )
+}
+
+/** 토마토를 누르면 완료, 글자를 누르면 그 할 일이 앱에서 열립니다. */
+@Composable
+fun WidgetTask(ctx: Context, t: Task, data: Data, date: LocalDate, look: WidgetLook, note: String? = null) {
+    val done = data.isDone(t, date)
+    val subs = data.subsOf(t)
+    val meta = listOfNotNull(
+        note,
+        t.time,
+        if (subs.isNotEmpty()) "하위 ${subs.count { it.done }}/${subs.size}" else null
+    ).joinToString(" · ")
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            GlanceModifier.size(40.dp).clickable(
+                actionRunCallback<ToggleTaskAction>(
+                    actionParametersOf(WidgetKeys.TASK to t.id, WidgetKeys.DATE to date.toString())
+                )
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                provider = ImageProvider(tomatoRes(if (done) tomatoOf(1) else tomatoOf(t.priority), done)),
+                contentDescription = if (done) "완료 취소" else "완료",
+                modifier = GlanceModifier.size(24.dp)
+            )
+        }
+        Column(GlanceModifier.defaultWeight().padding(vertical = 4.dp).clickable(openApp(ctx, t.id))) {
+            Text(
+                t.title,
+                maxLines = 1,
+                style = TextStyle(
+                    fontSize = look.fs.sp,
+                    color = if (done) look.muted else look.ink,
+                    textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None
+                )
+            )
+            if (meta.isNotEmpty()) {
+                Text(meta, maxLines = 1, style = TextStyle(fontSize = (look.fs - 3f).sp, color = look.muted))
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.example.todo.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.todo.R
 import com.example.todo.data.Note
 import com.example.todo.data.NoteFolder
 import com.example.todo.domain.shortDate
@@ -69,26 +73,52 @@ import java.time.ZoneId
 
 private const val NO_FOLDER_COLOR = 0xFFC4C4C4L
 
-/** 쓰고 있는 메모. 닫거나 앱을 벗어날 때 save 로 저장합니다. */
+/** 열어 본 메모. 처음에는 읽기만 하고, "수정"을 눌러야 고칠 수 있습니다. 새 메모는 바로 쓰기부터 시작합니다. */
 class NoteDraft private constructor(private val origin: Note, val isNew: Boolean) {
     var title by mutableStateOf(origin.title)
     var body by mutableStateOf(origin.body)
     var folderId by mutableLongStateOf(origin.folderId)
-    private var last = origin
-    private var deleted = false
+    var editing by mutableStateOf(isNew)
+        private set
+    var saved by mutableStateOf(origin)
+        private set
+    private var before = origin   // 수정을 시작할 때의 내용
 
-    /** 내용이 비었거나 바뀐 게 없으면 저장하지 않습니다. */
+    val isBlank: Boolean get() = title.isBlank() && body.isBlank()
+    val isChanged: Boolean get() = title != before.title || body != before.body || folderId != before.folderId
+
+    fun startEdit() {
+        before = saved
+        editing = true
+    }
+
+    /** 쓰는 도중 앱을 벗어날 때도 불러서 내용을 지킵니다. */
     fun save(vm: TodoViewModel) {
-        if (deleted || (title.isBlank() && body.isBlank())) return
-        if (title == last.title && body == last.body && folderId == last.folderId) return
-        last = origin.copy(title = title.trim(), body = body, folderId = folderId, updatedAt = System.currentTimeMillis())
-        vm.saveNote(last)
+        if (isBlank) return
+        if (title == saved.title && body == saved.body && folderId == saved.folderId) return
+        saved = origin.copy(title = title.trim(), body = body, folderId = folderId, updatedAt = System.currentTimeMillis())
+        vm.saveNote(saved)
     }
 
-    fun delete(vm: TodoViewModel) {
-        deleted = true
-        vm.deleteNote(origin.id)
+    fun finishEdit(vm: TodoViewModel) {
+        save(vm)
+        title = saved.title
+        editing = false
     }
+
+    /** 수정 취소: 시작할 때의 내용으로 되돌립니다. 그 사이 자동 저장된 것도 함께 되돌립니다. */
+    fun cancelEdit(vm: TodoViewModel) {
+        title = before.title
+        body = before.body
+        folderId = before.folderId
+        if (saved != before) {
+            if (isNew) vm.deleteNote(origin.id) else vm.saveNote(before)
+            saved = before
+        }
+        editing = false
+    }
+
+    fun delete(vm: TodoViewModel) = vm.deleteNote(origin.id)
 
     companion object {
         fun of(n: Note) = NoteDraft(n, false)
@@ -487,60 +517,60 @@ private fun FolderDialog(
     }
 }
 
-/** 메모 쓰기/고치기. 저장 버튼 없이 닫을 때 저장됩니다. */
+/** 메모 한 개의 화면. 읽기와 수정이 나뉘어 있습니다. */
 @Composable
-fun NoteEditor(
-    draft: NoteDraft,
-    folders: List<NoteFolder>,
-    onAutoSave: () -> Unit,
-    onDelete: () -> Unit,
-    onDone: () -> Unit
-) {
+fun NotePage(draft: NoteDraft, folders: List<NoteFolder>, vm: TodoViewModel, onClose: () -> Unit) {
+    if (draft.editing) NoteEditPage(draft, folders, vm, onClose)
+    else NoteReadPage(draft, folders, vm, onClose)
+}
+
+@Composable
+private fun NoteReadPage(draft: NoteDraft, folders: List<NoteFolder>, vm: TodoViewModel, onClose: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
-    // 쓰는 도중 다른 앱으로 나가도 내용이 남도록 저장해 둡니다.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onAutoSave() }
+    val note = draft.saved
+    val folder = folders.firstOrNull { it.id == note.folderId }
 
-    val bodyFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        if (draft.isNew) {
-            delay(350)
-            bodyFocus.requestFocus()
+    Column(Modifier.fillMaxWidth()) {
+        PageHeader("메모", onClose) {
+            TextButton(onClick = { confirmDelete = true }) { Text("삭제", color = RED) }
+            AppButton(onClick = { draft.startEdit() }) { Text("수정") }
+            Spacer(Modifier.width(6.dp))
         }
-    }
-
-    SheetBody(
-        fill = true,
-        scroll = false,
-        header = {
-            Text(
-                if (draft.isNew) "새 메모" else "메모",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
-            )
-            if (!draft.isNew) TextButton(onClick = { confirmDelete = true }) { Text("삭제", color = RED) }
-            AppButton(onClick = onDone) { Text("완료") }
+        PageScroll(rememberScrollState(), Modifier.weight(1f)) {
+            RowCard {
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 14.dp)) {
+                    NoteLabel("제목")
+                    Text(
+                        note.title.ifBlank { "제목 없음" },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = if (note.title.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Line()
+                InfoLine("폴더", if (folder == null) "폴더 없음" else pathName(folder.id, folders), folder?.let { tomatoFor(it.color) })
+                Line()
+                InfoLine("쓴 날", noteDate(note.createdAt))
+                // 쓴 날과 다른 날에 고쳤을 때만
+                if (noteDate(note.updatedAt) != noteDate(note.createdAt)) {
+                    Line()
+                    InfoLine("고친 날", noteDate(note.updatedAt))
+                }
+            }
+            RowCard {
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp)) {
+                    NoteLabel("내용")
+                    // 길게 누르면 글자를 골라 복사할 수 있습니다.
+                    SelectionContainer {
+                        Text(
+                            note.body.trim().ifEmpty { "내용 없음" },
+                            fontSize = 16.sp,
+                            lineHeight = 26.sp,
+                            color = if (note.body.isBlank()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
         }
-    ) {
-        ChipRow(wrap = false) {
-            AppChip("폴더 없음", draft.folderId == 0L) { draft.folderId = 0L }
-            folders.forEach { f -> AppChip(pathName(f.id, folders), draft.folderId == f.id, dotColor = f.color) { draft.folderId = f.id } }
-        }
-        Spacer(Modifier.height(4.dp))
-        AppField(
-            value = draft.title,
-            onValueChange = { draft.title = it.replace("\n", "") },
-            placeholder = { Text("제목 (없어도 돼요)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        // 남은 공간을 다 쓰고, 길어지면 글칸 안에서 스크롤됩니다.
-        AppField(
-            value = draft.body,
-            onValueChange = { draft.body = it },
-            placeholder = { Text("메모를 써 보세요") },
-            modifier = Modifier.fillMaxWidth().weight(1f).focusRequester(bodyFocus)
-        )
     }
 
     if (confirmDelete) {
@@ -550,10 +580,110 @@ fun NoteEditor(
             text = { Text("삭제한 메모는 되돌릴 수 없어요.") },
             dismissButton = { CancelButton(onClick = { confirmDelete = false }) },
             confirmButton = {
-                AppButton(
-                    onClick = { confirmDelete = false; onDelete() }
-                ) { Text("삭제") }
+                AppButton(onClick = {
+                    confirmDelete = false
+                    draft.delete(vm)
+                    onClose()
+                }) { Text("삭제") }
             }
         )
+    }
+}
+
+@Composable
+private fun NoteEditPage(draft: NoteDraft, folders: List<NoteFolder>, vm: TodoViewModel, onClose: () -> Unit) {
+    var pickFolder by remember { mutableStateOf(false) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    // 쓰는 도중 다른 앱으로 나가도 내용이 남도록 저장해 둡니다.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { draft.save(vm) }
+
+    // 새 메모는 목록으로, 있던 메모는 읽는 화면으로 돌아갑니다.
+    val discard: () -> Unit = {
+        draft.cancelEdit(vm)
+        if (draft.isNew) onClose()
+    }
+    val leave: () -> Unit = { if (draft.isChanged) confirmLeave = true else discard() }
+    BackHandler { leave() }
+
+    val bodyFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (draft.isNew) {
+            delay(350)
+            bodyFocus.requestFocus()
+        }
+    }
+    val folder = folders.firstOrNull { it.id == draft.folderId }
+
+    Column(Modifier.fillMaxWidth()) {
+        PageHeader(if (draft.isNew) "새 메모" else "메모 수정", leave)
+        PageScroll(rememberScrollState(), Modifier.weight(1f)) {
+            RowCard {
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)) {
+                    NoteLabel("제목")
+                    PlainField(draft.title, { draft.title = it.replace("\n", "") }, "제목 (없어도 돼요)", size = 22.sp, family = Jua)
+                }
+                Line()
+                ValueLine(
+                    R.drawable.ic_row_folder, "폴더",
+                    if (folder == null) "폴더 없음" else pathName(folder.id, folders),
+                    tomato = folder?.let { tomatoFor(it.color) }
+                ) { pickFolder = !pickFolder }
+                if (pickFolder) {
+                    ChoiceLine("폴더 없음", draft.folderId == 0L) { draft.folderId = 0L; pickFolder = false }
+                    folders.forEach { f ->
+                        ChoiceLine(pathName(f.id, folders), draft.folderId == f.id, tomatoFor(f.color)) {
+                            draft.folderId = f.id
+                            pickFolder = false
+                        }
+                    }
+                }
+            }
+            RowCard {
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp)) {
+                    NoteLabel("내용")
+                    PlainField(
+                        draft.body, { draft.body = it }, "메모를 써 보세요",
+                        Modifier.focusRequester(bodyFocus), singleLine = false, minHeight = 260.dp
+                    )
+                }
+            }
+        }
+        SaveBar(!draft.isBlank, leave) {
+            draft.finishEdit(vm)
+            if (draft.isNew) onClose()
+        }
+    }
+
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            title = { Text("저장하지 않고 닫을까요?") },
+            text = { Text(if (draft.isNew) "지금까지 쓴 내용이 사라져요." else "이번에 고친 내용이 사라져요.") },
+            dismissButton = { CancelButton("계속 쓰기") { confirmLeave = false } },
+            confirmButton = { AppButton(onClick = { confirmLeave = false; discard() }) { Text("닫기") } }
+        )
+    }
+}
+
+@Composable
+private fun NoteLabel(text: String) {
+    Text(
+        text,
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun InfoLine(label: String, value: String, tomato: Int? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.outline, modifier = Modifier.width(64.dp))
+        if (tomato != null) {
+            Tomato(tomato, size = 20.dp)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(value, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -117,11 +117,13 @@ fun tomatoFor(color: Long): Int {
     } ?: RED_TOMATO
 }
 
+fun tomatoRes(kind: Int, filled: Boolean): Int = (if (filled) TOMATO_FULL else TOMATO_EMPTY)[kind]
+
 /** filled 가 아니면 속이 빈 토마토 */
 @Composable
 fun Tomato(kind: Int, modifier: Modifier = Modifier, size: Dp = 20.dp, filled: Boolean = true) {
     Image(
-        painter = painterResource((if (filled) TOMATO_FULL else TOMATO_EMPTY)[kind]),
+        painter = painterResource(tomatoRes(kind, filled)),
         contentDescription = null,
         modifier = modifier.size(size)
     )

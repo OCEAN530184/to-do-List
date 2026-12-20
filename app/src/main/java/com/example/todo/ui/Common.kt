@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -32,14 +33,19 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.todo.data.SubTask
 import com.example.todo.data.Task
 import com.example.todo.domain.Data
 import com.example.todo.domain.isOverdue
@@ -63,7 +69,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.zIndex
@@ -129,7 +134,65 @@ fun SectionLabel(text: String) {
     )
 }
 
-/** date: 날짜 문맥(캘린더/날짜 탭), null이면 오늘 기준 */
+/** 목록 안에서 하위 작업을 체크하고 접는 일. MainScreen 이 채워 줍니다. */
+class SubActions(val folded: Set<Long>, val onToggle: (SubTask) -> Unit, val onFold: (Long) -> Unit)
+
+val LocalSubActions = compositionLocalOf { SubActions(emptySet(), {}, {}) }
+
+/** 하위 작업이 이보다 많으면 접을 수 있습니다. */
+private const val FOLD_OVER = 3
+
+@Composable
+private fun SubList(task: Task, subs: List<SubTask>) {
+    val actions = LocalSubActions.current
+    val foldable = subs.size > FOLD_OVER
+    val folded = foldable && task.id in actions.folded
+    Column(Modifier.fillMaxWidth().padding(start = 44.dp, bottom = 6.dp)) {
+        if (foldable) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = if (folded) "펼치기" else "접기") { actions.onFold(task.id) }
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "하위 작업 ${subs.count { it.done }}/${subs.size}",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(if (folded) "펼치기 ▾" else "접기 ▴", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (!folded) subs.forEach { s ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .toggleable(value = s.done, role = Role.Checkbox, onValueChange = { actions.onToggle(s) })
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Tomato(if (s.done) tomatoOf(1) else tomatoOf(task.priority), size = 20.dp, filled = s.done)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    s.text,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (s.done) TextDecoration.LineThrough else null,
+                    color = if (s.done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
+
+/** date: 날짜 문맥(캘린더/날짜 탭), null이면 오늘 기준. showSubs = false 면 하위 작업은 개수만 */
 @Composable
 fun TaskRow(
     task: Task,
@@ -138,7 +201,8 @@ fun TaskRow(
     today: LocalDate,
     onToggle: () -> Unit,
     onClick: () -> Unit,
-    extra: String? = null
+    extra: String? = null,
+    showSubs: Boolean = true
 ) {
     val done = data.isDone(task, date ?: today)
     val overdue = isOverdue(task, date, done, today)
@@ -150,42 +214,45 @@ fun TaskRow(
         cat?.name,
         task.unitLabel(),
         task.time,
-        if (subs.isNotEmpty()) "☑${subs.count { it.done }}/${subs.size}" else null,
+        if (subs.isNotEmpty() && !showSubs) "☑${subs.count { it.done }}/${subs.size}" else null,
         if (memos.isNotEmpty()) "📝${memos.size}" else null
     ).joinToString(" · ")
 
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        TomatoCheck(done, tomatoOf(task.priority), onToggle)
-        Spacer(Modifier.width(4.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                task.title,
-                fontSize = 15.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
-                color = when {
-                    done -> MaterialTheme.colorScheme.outline
-                    overdue -> RED
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-                fontWeight = if (overdue) androidx.compose.ui.text.font.FontWeight.SemiBold else null
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(Color(cat?.color ?: 0xFFCCCCCCL)))
-                Spacer(Modifier.width(5.dp))
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TomatoCheck(done, tomatoOf(task.priority), onToggle)
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    meta,
-                    fontSize = 12.sp,
+                    task.title,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.outline
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
+                    color = when {
+                        done -> MaterialTheme.colorScheme.outline
+                        overdue -> RED
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                    fontWeight = if (overdue) androidx.compose.ui.text.font.FontWeight.SemiBold else null
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(cat?.color ?: 0xFFCCCCCCL)))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        meta,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
             }
         }
+        if (showSubs && subs.isNotEmpty()) SubList(task, subs)
     }
 }
 
@@ -209,7 +276,7 @@ fun pickTime(ctx: Context, initial: String?, onPick: (String) -> Unit) {
 
 /**
  * 길게 눌러서 끌면 순서를 바꿀 수 있는 목록.
- * 각 줄 높이는 60dp로 고정되어 있고, 놓으면 onReorder 로 새 순서가 전달됩니다.
+ * 하위 작업 때문에 줄마다 높이가 달라서 실제 높이를 재어 씁니다. 놓으면 onReorder 로 새 순서가 전달됩니다.
  */
 @Composable
 fun ReorderColumn(
@@ -218,8 +285,7 @@ fun ReorderColumn(
     onReorder: (List<Task>) -> Unit,
     rowContent: @Composable (Task) -> Unit
 ) {
-    val rowH = 60.dp
-    val rowPx = with(LocalDensity.current) { rowH.toPx() }
+    val heights = remember { mutableStateMapOf<Long, Int>() }
     val haptic = LocalHapticFeedback.current
     var pending by remember { mutableStateOf<List<Long>?>(null) }
     val shown = pending?.let { ids ->
@@ -230,7 +296,29 @@ fun ReorderColumn(
     var dragId by remember { mutableStateOf<Long?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
     val from = shown.indexOfFirst { it.id == dragId }
-    val to = if (from < 0) -1 else (from + (offset / rowPx).roundToInt()).coerceIn(0, shown.lastIndex)
+
+    /** 끌고 있는 줄의 끝이 다른 줄의 가운데를 넘으면 그 자리로 들어갑니다. */
+    fun targetOf(list: List<Task>, f: Int): Int {
+        fun h(i: Int): Float = (heights[list[i].id] ?: 0).toFloat()
+        var t = f
+        var edge = 0f
+        if (offset > 0f) {
+            for (i in f + 1..list.lastIndex) {
+                if (offset < edge + h(i) / 2) break
+                edge += h(i)
+                t = i
+            }
+        } else {
+            for (i in f - 1 downTo 0) {
+                if (-offset < edge + h(i) / 2) break
+                edge += h(i)
+                t = i
+            }
+        }
+        return t
+    }
+    val to = if (from < 0) -1 else targetOf(shown, from)
+    val dragPx = if (from < 0) 0f else (heights[shown[from].id] ?: 0).toFloat()
 
     LaunchedEffect(pending) {
         if (pending != null) {
@@ -244,14 +332,15 @@ fun ReorderColumn(
             val shift = when {
                 from < 0 -> 0f
                 i == from -> offset
-                from < to && i in (from + 1)..to -> -rowPx
-                from > to && i in to until from -> rowPx
+                from < to && i in (from + 1)..to -> -dragPx
+                from > to && i in to until from -> dragPx
                 else -> 0f
             }
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(rowH)
+                    .heightIn(min = 60.dp)
+                    .onSizeChanged { heights[t.id] = it.height }
                     .zIndex(if (i == from) 1f else 0f)
                     .graphicsLayer { translationY = shift }
                     .background(if (i == from) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
@@ -271,7 +360,7 @@ fun ReorderColumn(
                                     val list = current
                                     val f = list.indexOfFirst { it.id == dragId }
                                     if (f >= 0) {
-                                        val target = (f + (offset / rowPx).roundToInt()).coerceIn(0, list.lastIndex)
+                                        val target = targetOf(list, f)
                                         if (target != f) {
                                             val m = list.toMutableList()
                                             val x = m.removeAt(f)

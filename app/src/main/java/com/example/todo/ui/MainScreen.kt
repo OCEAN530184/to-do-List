@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -123,6 +124,9 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
         noteFolder = noteFolders.firstOrNull { it.id == noteFolder }?.parentId ?: 0L
     }
 
+    val folded by vm.folded.collectAsStateWithLifecycle()
+    val subActions = remember(folded) { SubActions(folded, onToggle = { vm.toggleSub(it) }, onFold = { vm.toggleFold(it) }) }
+    CompositionLocalProvider(LocalSubActions provides subActions) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -311,26 +315,16 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
             }
         }
 
-        // 메모 쓰기: 어떻게 닫아도 자동으로 저장됩니다.
+        // 메모: 누르면 읽는 화면, "수정"을 눌러야 고칠 수 있습니다.
         val lastDraft = remember { arrayOfNulls<NoteDraft>(1) }
         noteDraft?.let { lastDraft[0] = it }
-        val closeNote: () -> Unit = {
-            noteDraft?.save(vm)
-            noteDraft = null
-        }
-        AppSheet(visible = noteDraft != null, dismissible = true, onDismiss = closeNote) {
+        AppPage(visible = noteDraft != null, onBack = { noteDraft = null }) {
             lastDraft[0]?.let { nd ->
-                key(nd) {
-                    NoteEditor(
-                        nd, noteFolders,
-                        onAutoSave = { nd.save(vm) },
-                        onDelete = { nd.delete(vm); noteDraft = null },
-                        onDone = closeNote
-                    )
-                }
+                key(nd) { NotePage(nd, noteFolders, vm) { noteDraft = null } }
             }
         }
 
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp))
+    }
     }
 }

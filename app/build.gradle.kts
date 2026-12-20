@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.todo"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.4"
+        versionCode = 10
+        versionName = "2.6"
     }
 
     buildTypes {

@@ -84,6 +84,19 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggle(task: Task, date: LocalDate) = write { toggleCompletion(dao, task, date) }
 
+    // 목록에서 하위 작업을 접어 둔 할 일. 앱을 껐다 켜도 남습니다.
+    private val foldPrefs = app.getSharedPreferences("folds", Context.MODE_PRIVATE)
+    private val _folded = MutableStateFlow(
+        foldPrefs.getStringSet("tasks", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+    )
+    val folded: StateFlow<Set<Long>> = _folded.asStateFlow()
+
+    fun toggleFold(taskId: Long) {
+        val s = if (taskId in _folded.value) _folded.value - taskId else _folded.value + taskId
+        _folded.value = s
+        foldPrefs.edit().putStringSet("tasks", s.map { it.toString() }.toSet()).apply()
+    }
+
     fun toggleSub(sub: SubTask) = write { dao.updateSubTask(sub.copy(done = !sub.done)) }
 
     /** 끌어서 바꾼 순서를 저장합니다. (등록 시각 값을 새 순서대로 다시 나눠 가짐)  */

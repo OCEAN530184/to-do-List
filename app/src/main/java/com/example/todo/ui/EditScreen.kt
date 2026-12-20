@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -518,7 +519,7 @@ private fun AlarmPage(settings: Settings, onChange: ((Settings) -> Settings) -> 
 // ---------- 화면을 이루는 조각들
 
 @Composable
-private fun PageHeader(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {}) {
+fun PageHeader(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack) { Text("‹ 뒤로") }
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -527,12 +528,12 @@ private fun PageHeader(title: String, onBack: () -> Unit, action: @Composable ()
 }
 
 @Composable
-private fun PageScroll(state: ScrollState, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun PageScroll(state: ScrollState, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().verticalScroll(state).padding(horizontal = 14.dp).padding(bottom = 16.dp), content = content)
 }
 
 @Composable
-private fun RowCard(content: @Composable ColumnScope.() -> Unit) {
+fun RowCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -544,12 +545,12 @@ private fun RowCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Line() {
+fun Line() {
     HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
-private fun LineIcon(id: Int, modifier: Modifier = Modifier) {
+fun LineIcon(id: Int, modifier: Modifier = Modifier) {
     Icon(painterResource(id), contentDescription = null, modifier = modifier.size(24.dp), tint = MaterialTheme.colorScheme.outline)
 }
 
@@ -563,7 +564,7 @@ private fun SwitchLine(icon: Int, label: String, checked: Boolean, onChange: (Bo
 }
 
 @Composable
-private fun ValueLine(icon: Int, label: String, value: String, tomato: Int? = null, onClick: () -> Unit) {
+fun ValueLine(icon: Int, label: String, value: String, tomato: Int? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 58.dp).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -588,7 +589,7 @@ private fun ValueLine(icon: Int, label: String, value: String, tomato: Int? = nu
 
 /** 하나만 고르는 줄. 고르면 빈 토마토가 채워집니다. */
 @Composable
-private fun ChoiceLine(label: String, selected: Boolean, tomato: Int = 0, sub: String? = null, onClick: () -> Unit) {
+fun ChoiceLine(label: String, selected: Boolean, tomato: Int = 0, sub: String? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -627,14 +628,15 @@ private fun RemoveButton(onClick: () -> Unit) {
 
 /** 테두리 없는 글칸 */
 @Composable
-private fun PlainField(
+fun PlainField(
     value: String,
     onValueChange: (String) -> Unit,
     hint: String,
     modifier: Modifier = Modifier,
     size: TextUnit = 16.sp,
     family: FontFamily = Dodum,
-    singleLine: Boolean = true
+    singleLine: Boolean = true,
+    minHeight: Dp = 0.dp
 ) {
     BasicTextField(
         value = value,
@@ -644,7 +646,7 @@ private fun PlainField(
         textStyle = TextStyle(fontFamily = family, fontSize = size, color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = { inner ->
-            Box {
+            Box(Modifier.heightIn(min = minHeight)) {
                 if (value.isEmpty()) Text(hint, fontSize = size, fontFamily = family, color = MaterialTheme.colorScheme.outline)
                 inner()
             }
@@ -714,7 +716,7 @@ private fun MiniCalendar(show: LocalDate, selected: LocalDate?, min: LocalDate?,
 
 /** 아래에 늘 떠 있는 취소 | 저장 */
 @Composable
-private fun SaveBar(canSave: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
+fun SaveBar(canSave: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
         Surface(shape = RoundedCornerShape(30.dp), color = Color.White, shadowElevation = 4.dp) {
             Row(Modifier.height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

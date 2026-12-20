@@ -1,41 +1,42 @@
 package com.example.todo.widget
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
-import androidx.glance.layout.Column
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Row
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.size
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
-import com.example.todo.MainActivity
 import com.example.todo.data.Task
-import com.example.todo.domain.QUADRANT_SHORT
+import com.example.todo.domain.isRepeat
+import com.example.todo.domain.shortDate
 import com.example.todo.domain.weekStart
-import com.example.todo.domain.occursInRange
-import com.example.todo.domain.occursOn
 import com.example.todo.ui.appColors
+import com.example.todo.ui.tomatoFor
+import com.example.todo.ui.tomatoOf
+import com.example.todo.ui.tomatoRes
 import java.time.LocalDate
 
 class UnitWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -59,12 +60,8 @@ class UnitWidget : GlanceAppWidget() {
 @Composable
 private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val size = LocalSize.current
-    val w = size.width.value
-    val h = size.height.value
-    // 위젯이 커질수록 글자를 키우고 더 많은 할 일을 보여줍니다.
-    val scale = minOf(w / 170f, h / 110f).coerceIn(1f, 1.45f)
-    val fs = 12f * scale
-    val col = appColors(s.settings)
+    // 위젯이 커지면 글자도 조금 커집니다.
+    val look = WidgetLook(appColors(s.settings), 14f * minOf(size.width.value / 220f, size.height.value / 180f).coerceIn(1f, 1.2f))
     val today = LocalDate.now()
     val data = s.data
     val kind = WidgetPrefs.getString(ctx, "kind_$widgetId", "DAY")
@@ -84,39 +81,46 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
         else -> data.sortedForDay(data.onDay(today), today)
     }
     val title = when (kind) {
-        "MONTH" -> "월간"
-        "WEEK" -> "주간"
+        "MONTH" -> "이번 달"
+        "WEEK" -> "이번 주"
         "NONE" -> "무기한"
         "PRIO" -> "우선순위"
-        "TAG" -> "● ${tag?.name ?: "태그"}"
-        else -> "일간"
+        "TAG" -> tag?.name ?: "태그"
+        else -> "오늘 ${shortDate(today)}"
     }
-    val withBadge = kind == "PRIO" || kind == "TAG"
-    val rows = ((h - 40f * scale) / (26f * scale)).toInt().coerceAtLeast(1)
-    val shown = if (items.size > rows) (rows - 1).coerceAtLeast(1) else items.size
-    val open = actionStartActivity(
-        Intent(ctx, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            this.data = Uri.parse("todo://widget/$widgetId")
-        }
-    )
+    // 여러 날이 섞이는 목록에서는 날짜도 함께 보여줍니다.
+    val mixed = kind != "DAY" && kind != "NONE"
+    fun note(t: Task): String? = when {
+        !mixed || t.unit == "NONE" -> null
+        t.isRepeat() -> "반복"
+        else -> t.startDate?.let { shortDate(LocalDate.parse(it)) }
+    }
 
-    Column(
-        GlanceModifier.fillMaxSize().background(ColorProvider(col.bg)).cornerRadius(22.dp).padding(10.dp)
+    WidgetFrame(
+        look,
+        header = {
+            Row(
+                GlanceModifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 8.dp).clickable(openApp(ctx)),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val icon = if (kind == "TAG" && tag != null) tomatoFor(tag.color) else tomatoOf(1)
+                Image(ImageProvider(tomatoRes(icon, true)), contentDescription = null, modifier = GlanceModifier.size(22.dp))
+                Text(
+                    title,
+                    maxLines = 1,
+                    modifier = GlanceModifier.defaultWeight().padding(horizontal = 6.dp),
+                    style = TextStyle(fontSize = (look.fs + 2f).sp, fontWeight = FontWeight.Bold, color = look.ink)
+                )
+                Text(
+                    "${items.count { !data.isDone(it, today) }}",
+                    style = TextStyle(fontSize = (look.fs + 2f).sp, fontWeight = FontWeight.Bold, color = look.accent)
+                )
+            }
+        }
     ) {
-        Text(
-            "$title  ${items.size}",
-            modifier = GlanceModifier.clickable(open).padding(bottom = 4.dp),
-            style = TextStyle(fontSize = (fs + 1f).sp, fontWeight = FontWeight.Bold, color = ColorProvider(col.accent))
-        )
-        if (items.isEmpty()) {
-            Text("할 일이 없어요", style = TextStyle(fontSize = fs.sp, color = ColorProvider(col.text.copy(alpha = 0.55f))))
-        }
-        items.take(shown).forEach { t ->
-            WTaskRow(t, data, today, if (withBadge) (if (t.priority in 1..4) "[${QUADRANT_SHORT[t.priority - 1]}] " else "") else "", fs, col.text, col.text.copy(alpha = 0.55f))
-        }
-        if (items.size > shown) {
-            Text("+${items.size - shown}개 더", style = TextStyle(fontSize = (fs - 1f).sp, color = ColorProvider(col.text.copy(alpha = 0.55f))))
+        if (items.isEmpty()) WidgetEmpty(look)
+        else LazyColumn(GlanceModifier.fillMaxSize()) {
+            items(items, itemId = { it.id }) { t -> WidgetTask(ctx, t, data, today, look, note(t)) }
         }
     }
 }
