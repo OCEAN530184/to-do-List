@@ -88,9 +88,9 @@ private val AppType: Typography = Typography().let { t ->
     t.copy(
         displayLarge = t.displayLarge.head(), displayMedium = t.displayMedium.head(), displaySmall = t.displaySmall.head(),
         headlineLarge = t.headlineLarge.head(), headlineMedium = t.headlineMedium.head(), headlineSmall = t.headlineSmall.head(),
-        titleLarge = t.titleLarge.head().copy(fontSize = 26.sp, lineHeight = 32.sp),
-        titleMedium = t.titleMedium.head().copy(fontSize = 18.sp, lineHeight = 24.sp),
-        titleSmall = t.titleSmall.head().copy(fontSize = 16.sp, lineHeight = 22.sp),
+        titleLarge = t.titleLarge.head().copy(fontSize = 23.sp, lineHeight = 29.sp),
+        titleMedium = t.titleMedium.head().copy(fontSize = 17.sp, lineHeight = 22.sp),
+        titleSmall = t.titleSmall.head().copy(fontSize = 15.sp, lineHeight = 20.sp),
         bodyLarge = t.bodyLarge.body(), bodyMedium = t.bodyMedium.body(), bodySmall = t.bodySmall.body(),
         labelLarge = t.labelLarge.body(), labelMedium = t.labelMedium.body(), labelSmall = t.labelSmall.body()
     )

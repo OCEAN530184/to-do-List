@@ -85,7 +85,7 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
         "WEEK" -> "이번 주"
         "NONE" -> "무기한"
         "PRIO" -> "우선순위"
-        "TAG" -> tag?.name ?: "태그"
+        "TAG" -> tag?.name ?: "카테고리"
         else -> "오늘 ${shortDate(today)}"
     }
     // 여러 날이 섞이는 목록에서는 날짜도 함께 보여줍니다.

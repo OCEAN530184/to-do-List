@@ -43,8 +43,12 @@ object NotifScheduler {
             val date = today.plusDays(off.toLong())
             for (t in data.tasks) {
                 val time = t.time ?: continue
-                if (!passes(t, s) || !t.occursOn(date) || data.isDone(t, date)) continue
-                val base = LocalDateTime.of(date, parseTime(time, LocalTime.of(9, 0))).minusMinutes(s.lead.toLong())
+                // 할 일에 따로 정한 알림이 있으면 그걸 따르고, 없으면 설정의 기본값(대상 · 몇 분 전)
+                if (t.alarm == -2) continue
+                if (t.alarm < 0 && !passes(t, s)) continue
+                if (!t.occursOn(date) || data.isDone(t, date)) continue
+                val lead = if (t.alarm >= 0) t.alarm else s.lead
+                val base = LocalDateTime.of(date, parseTime(time, LocalTime.of(9, 0))).minusMinutes(lead.toLong())
                 out.add(Ev(millis(base), "T|${t.id}|$date|0", "TASK", t.id, date, 0))
                 if (s.snooze > 0) {
                     for (k in 1..3) {

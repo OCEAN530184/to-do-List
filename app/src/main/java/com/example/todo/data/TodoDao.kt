@@ -98,6 +98,28 @@ interface TodoDao {
     @Update
     suspend fun updateSubTask(subTask: SubTask)
 
+    @Query("SELECT * FROM subtasks WHERE taskId = :taskId")
+    suspend fun getSubTasksOf(taskId: Long): List<SubTask>
+
+    @Query("DELETE FROM subtasks WHERE id = :id")
+    suspend fun deleteSubTaskById(id: Long)
+
+    // 반복 할 일의 날짜별 하위 작업 체크
+    @Query("SELECT * FROM sub_done")
+    fun observeSubDone(): Flow<List<SubDone>>
+
+    @Query("SELECT * FROM sub_done")
+    suspend fun getSubDone(): List<SubDone>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addSubDone(x: SubDone)
+
+    @Query("DELETE FROM sub_done WHERE subId = :subId AND dateKey = :dateKey")
+    suspend fun removeSubDone(subId: Long, dateKey: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubDones(list: List<SubDone>)
+
     @Query("DELETE FROM subtasks WHERE taskId = :taskId")
     suspend fun deleteSubTasksOf(taskId: Long)
 

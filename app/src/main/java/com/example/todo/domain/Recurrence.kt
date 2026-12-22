@@ -3,6 +3,7 @@ package com.example.todo.domain
 import com.example.todo.data.Category
 import com.example.todo.data.Completion
 import com.example.todo.data.Memo
+import com.example.todo.data.SubDone
 import com.example.todo.data.SubTask
 import com.example.todo.data.Task
 import java.time.DayOfWeek
@@ -82,8 +83,13 @@ data class Data(
     val memos: Map<Long, List<Memo>>,
     val subs: Map<Long, List<SubTask>>,
     val done: Set<String>,
-    val doneAt: Map<String, Long> = emptyMap()
+    val doneAt: Map<String, Long> = emptyMap(),
+    val subDone: Set<String> = emptySet()
 ) {
+    /** 반복 할 일의 하위 작업은 날짜마다 따로 체크합니다. */
+    fun subIsDone(t: Task, s: SubTask, d: LocalDate): Boolean =
+        if (t.isRepeat()) "${s.id}|$d" in subDone else s.done
+
     fun cat(id: Long): Category? = cats.firstOrNull { it.id == id }
     fun isDone(t: Task, d: LocalDate): Boolean = completionId(t.id, t.doneKey(d)) in done
     fun memosOf(t: Task): List<Memo> = memos[t.id].orEmpty()
@@ -142,14 +148,16 @@ fun buildData(
     cats: List<Category>,
     memos: List<Memo>,
     subs: List<SubTask>,
-    completions: List<Completion>
+    completions: List<Completion>,
+    subDone: List<SubDone> = emptyList()
 ): Data = Data(
     tasks,
     cats,
     memos.groupBy { it.taskId },
     subs.groupBy { it.taskId },
     completions.map { completionId(it.taskId, it.dateKey) }.toSet(),
-    completions.associate { completionId(it.taskId, it.dateKey) to it.doneAt }
+    completions.associate { completionId(it.taskId, it.dateKey) to it.doneAt },
+    subDone.map { "${it.subId}|${it.dateKey}" }.toSet()
 )
 
 fun isOverdue(t: Task, d: LocalDate?, done: Boolean, today: LocalDate): Boolean {

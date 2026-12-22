@@ -60,12 +60,12 @@ class WidgetConfigActivity : ComponentActivity() {
                     Spacer(Modifier.height(16.dp))
                     Text("보여줄 단위", style = MaterialTheme.typography.labelLarge)
                     ChipRow {
-                        listOf("MONTH" to "월", "WEEK" to "주", "DAY" to "일", "NONE" to "무기한", "PRIO" to "우선순위", "TAG" to "태그")
+                        listOf("MONTH" to "월", "WEEK" to "주", "DAY" to "일", "NONE" to "무기한", "PRIO" to "우선순위", "TAG" to "카테고리")
                             .forEach { (v, l) -> AppChip(l, kind == v) { kind = v } }
                     }
                     if (kind == "TAG") {
                         Spacer(Modifier.height(12.dp))
-                        Text("표시할 태그", style = MaterialTheme.typography.labelLarge)
+                        Text("표시할 카테고리", style = MaterialTheme.typography.labelLarge)
                         ChipRow {
                             cats.forEach { c ->
                                 AppChip(c.name, (if (tag == 0L) cats.firstOrNull()?.id else tag) == c.id, dotColor = c.color) { tag = c.id }

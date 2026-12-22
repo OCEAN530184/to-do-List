@@ -77,7 +77,7 @@ fun SettingsScreen(
         SettingCard {
             SettingRow("색상", "테마와 배경·버튼·글자 색", onColors)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow("카테고리", "할 일 태그 추가 · 이름 · 색 · 삭제", onCategories)
+            SettingRow("카테고리", "추가 · 이름 · 색 · 삭제", onCategories)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingRow("알림", if (settings.notifOn) "켜짐" else "꺼짐", onNotif)
         }

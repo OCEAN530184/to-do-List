@@ -149,7 +149,7 @@ fun WidgetTask(ctx: Context, t: Task, data: Data, date: LocalDate, look: WidgetL
     val meta = listOfNotNull(
         note,
         t.time,
-        if (subs.isNotEmpty()) "하위 ${subs.count { it.done }}/${subs.size}" else null
+        if (subs.isNotEmpty()) "하위 ${subs.count { data.subIsDone(t, it, date) }}/${subs.size}" else null
     ).joinToString(" · ")
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(
@@ -177,7 +177,7 @@ fun WidgetTask(ctx: Context, t: Task, data: Data, date: LocalDate, look: WidgetL
                 )
             )
             if (meta.isNotEmpty()) {
-                Text(meta, maxLines = 1, style = TextStyle(fontSize = (look.fs - 3f).sp, color = look.muted))
+                Text(meta, maxLines = 1, style = TextStyle(fontSize = (look.fs - 2f).sp, color = look.muted))
             }
         }
     }

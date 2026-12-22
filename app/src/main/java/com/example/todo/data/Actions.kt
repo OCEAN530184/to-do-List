@@ -20,5 +20,6 @@ suspend fun loadData(dao: TodoDao): Data = buildData(
     dao.getCategories(),
     dao.getMemos(),
     dao.getSubTasks(),
-    dao.getCompletions()
+    dao.getCompletions(),
+    dao.getSubDone()
 )

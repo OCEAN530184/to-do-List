@@ -163,7 +163,7 @@ private fun WeekButton(label: String, delta: Int, widgetId: Int, look: WidgetLoo
 @Composable
 private fun DayCell(d: LocalDate, isToday: Boolean, left: Int, look: WidgetLook, modifier: GlanceModifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(dayName(d), style = TextStyle(fontSize = (look.fs - 3f).sp, color = look.muted))
+        Text(dayName(d), style = TextStyle(fontSize = (look.fs - 2f).sp, color = look.muted))
         Box(
             if (isToday) GlanceModifier.size(28.dp).background(look.accent).cornerRadius(14.dp) else GlanceModifier.size(28.dp),
             contentAlignment = Alignment.Center
@@ -179,7 +179,7 @@ private fun DayCell(d: LocalDate, isToday: Boolean, left: Int, look: WidgetLook,
         }
         Text(
             if (left == 0) " " else "$left",
-            style = TextStyle(fontSize = (look.fs - 3f).sp, fontWeight = FontWeight.Bold, color = look.accent)
+            style = TextStyle(fontSize = (look.fs - 2f).sp, fontWeight = FontWeight.Bold, color = look.accent)
         )
     }
 }

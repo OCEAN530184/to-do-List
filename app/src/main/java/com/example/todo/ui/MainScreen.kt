@@ -77,7 +77,6 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
     val app = appColors(settings)
     val notes by vm.notes.collectAsStateWithLifecycle()
     val noteFolders by vm.noteFolders.collectAsStateWithLifecycle()
-    var homeNotes by rememberSaveable { mutableStateOf(false) }   // 홈: false = 매트릭스, true = 전체 메모
     var noteFolder by rememberSaveable { mutableLongStateOf(0L) }   // 메모 탭에서 열어 둔 폴더
     var noteDraft by remember { mutableStateOf<NoteDraft?>(null) }
 
@@ -113,7 +112,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
     val tabs = listOf(
         R.drawable.ic_nav_home to "홈",
         R.drawable.ic_nav_calendar to "캘린더",
-        R.drawable.ic_nav_tag to "태그",
+        R.drawable.ic_nav_tag to "카테고리",
         R.drawable.ic_nav_memo to "메모",
         R.drawable.ic_nav_settings to "설정"
     )
@@ -125,7 +124,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
     }
 
     val folded by vm.folded.collectAsStateWithLifecycle()
-    val subActions = remember(folded) { SubActions(folded, onToggle = { vm.toggleSub(it) }, onFold = { vm.toggleFold(it) }) }
+    val subActions = remember(folded) { SubActions(folded, onToggle = { t, st, d -> vm.toggleSub(t, st, d) }, onFold = { vm.toggleFold(it) }) }
     CompositionLocalProvider(LocalSubActions provides subActions) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -146,7 +145,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                                     indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                 ),
                                 icon = { Icon(painterResource(icon), contentDescription = null) },
-                                label = { Text(label, fontSize = 12.sp, maxLines = 1) }
+                                label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) }
                             )
                         }
                     }
@@ -159,7 +158,6 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                         // 메모 화면에서는 + 가 새 메모, 나머지 화면에서는 새 할 일
                         // 메모 탭에서 폴더를 열어 뒀으면 그 폴더에 써집니다.
                         if (tab == 3) noteDraft = NoteDraft.new(noteFolders.firstOrNull { it.id == noteFolder }?.id ?: 0L)
-                        else if (tab == 0 && homeNotes) noteDraft = NoteDraft.new(0L)
                         else edit = EditRequest(null, 0, if (tab == 1) calSelected else today)
                     },
                     shape = CircleShape,
@@ -179,18 +177,13 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                     // 탭을 옮겨 다녀도 검색어 · 필터 · 스크롤이 그대로 남습니다.
                     screens.SaveableStateProvider(t) {
                     when (t) {
-                        0 -> Column(Modifier.fillMaxSize()) {
-                            HomeSwitch(homeNotes) { homeNotes = it }
-                            Crossfade(targetState = homeNotes, modifier = Modifier.weight(1f), label = "home") { memo ->
-                                if (memo) AllNotesScreen(notes, noteFolders) { noteDraft = NoteDraft.of(it) }
-                                else MatrixScreen(data, today, onQuadrant = { routes = listOf(Route.Quadrant(it)) })
-                            }
-                        }
+                        0 -> MatrixScreen(data, today, onQuadrant = { routes = listOf(Route.Quadrant(it)) })
                         1 -> CalendarScreen(
                             data, today, calSelected,
                             onSelect = { calSelected = it },
                             onTask = { task, d -> routes = listOf(Route.Detail(task.id, d)) },
-                            onToggle = toggle
+                            onToggle = toggle,
+                            onAdd = { d -> edit = EditRequest(null, 0, d) }
                         )
                         2 -> TagScreen(
                             data, today,
@@ -276,7 +269,7 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                                 t, r.date, data, today,
                                 onBack = if (routes.size > 1) ({ routes = routes.dropLast(1) }) else null,
                                 onToggleTask = { toggle(t, r.date ?: today) },
-                                onToggleSub = { vm.toggleSub(it) },
+                                onToggleSub = { vm.toggleSub(t, it, r.date ?: today) },
                                 onEdit = { edit = EditRequest(t.id) }
                             )
                         } else if (data !== Data.EMPTY) {
@@ -301,7 +294,6 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
                         data = data,
                         today = today,
                         settings = settings,
-                        onSettings = { f -> vm.updateSettings(true, f) },
                         onSave = { task, prev, memos, subs -> vm.saveTask(task, prev, memos, subs) },
                         onDelete = { id ->
                             vm.deleteTask(id)

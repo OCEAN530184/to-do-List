@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Category::class, Task::class, Memo::class, SubTask::class, Completion::class, NoteFolder::class, Note::class],
-    version = 4,
+    entities = [Category::class, Task::class, Memo::class, SubTask::class, Completion::class, NoteFolder::class, Note::class, SubDone::class],
+    version = 5,
     exportSchema = false
 )
 abstract class TodoDatabase : RoomDatabase() {
@@ -48,13 +48,26 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /** 4 → 5: 할 일마다 알림 시각, 반복 할 일의 날짜별 하위 작업 체크 */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `alarm` INTEGER NOT NULL DEFAULT -1")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sub_done` (`subId` INTEGER NOT NULL, `dateKey` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`subId`, `dateKey`), FOREIGN KEY(`subId`) REFERENCES `subtasks`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sub_done_subId` ON `sub_done` (`subId`)")
+            }
+        }
+
         fun get(context: Context): TodoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).addCallback(object : RoomDatabase.Callback() {
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
                         listOf(

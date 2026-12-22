@@ -34,7 +34,9 @@ data class Task(
     val endDate: String? = null,
     val time: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val lastDoneAt: Long = 0
+    val lastDoneAt: Long = 0,
+    /** 알림: -1 = 설정의 기본값, -2 = 알림 없음, 0 이상 = 몇 분 전 */
+    @ColumnInfo(defaultValue = "-1") val alarm: Int = -1
 )
 
 @Entity(
@@ -109,3 +111,17 @@ data class Note(
     val createdAt: Long,
     val updatedAt: Long
 )
+
+/** 반복 할 일의 하위 작업 완료 기록. 날짜(yyyy-MM-dd)마다 따로 남습니다. */
+@Entity(
+    tableName = "sub_done",
+    primaryKeys = ["subId", "dateKey"],
+    foreignKeys = [ForeignKey(
+        entity = SubTask::class,
+        parentColumns = ["id"],
+        childColumns = ["subId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index("subId")]
+)
+data class SubDone(val subId: Long, val dateKey: String)

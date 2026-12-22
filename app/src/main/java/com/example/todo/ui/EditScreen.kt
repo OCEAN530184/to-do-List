@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.todo.R
 import com.example.todo.data.Settings
+import com.example.todo.data.SubTask
 import com.example.todo.data.Task
 import com.example.todo.domain.Data
 import com.example.todo.domain.QUADRANTS
@@ -71,12 +72,14 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.delay
 
-private data class SubDraft(val text: String, val done: Boolean)
+private data class SubDraft(val id: Long, val text: String, val done: Boolean)
 
 private enum class Page { MAIN, REPEAT, ALARM }
 
 private val LEADS = listOf(0 to "정시", 5 to "5분 전", 10 to "10분 전", 30 to "30분 전", 60 to "1시간 전")
-private val TARGETS = listOf(4 to "전체", 2 to "지금 따기 · 얼른 솎기", 1 to "지금 따기만")
+private val LEADS_MORE = LEADS + listOf(180 to "3시간 전", 1440 to "하루 전")
+
+private fun leadLabel(m: Int): String = LEADS_MORE.firstOrNull { it.first == m }?.second ?: "${m}분 전"
 
 private fun timeLabel(t: String): String {
     val v = runCatching { LocalTime.parse(t) }.getOrNull() ?: return t
@@ -103,8 +106,7 @@ fun EditSheet(
     data: Data,
     today: LocalDate,
     settings: Settings,
-    onSettings: ((Settings) -> Settings) -> Unit,
-    onSave: (Task, Task?, List<String>, List<Pair<String, Boolean>>) -> Unit,
+    onSave: (Task, Task?, List<String>, List<SubTask>) -> Unit,
     onDelete: (Long) -> Unit,
     onCancel: () -> Unit,
     onDone: () -> Unit
@@ -136,11 +138,12 @@ fun EditSheet(
     }
     var end by remember { mutableStateOf(ex?.endDate ?: "") }
     var time by remember { mutableStateOf(ex?.time ?: "") }
+    var alarm by remember { mutableIntStateOf(ex?.alarm ?: -1) }
     // 하위 작업은 늘 맨 아래에 빈 줄이 하나 있어서, 쓰면 바로 다음 줄이 생깁니다.
     val subs = remember {
         mutableStateListOf<SubDraft>().also { l ->
-            if (ex != null) data.subsOf(ex).forEach { l.add(SubDraft(it.text, it.done)) }
-            l.add(SubDraft("", false))
+            if (ex != null) data.subsOf(ex).forEach { l.add(SubDraft(it.id, it.text, it.done)) }
+            l.add(SubDraft(0L, "", false))
         }
     }
     val memos = remember {
@@ -162,7 +165,7 @@ fun EditSheet(
     fun cleanMemos() = memos.filter { it.isNotBlank() }
 
     // 쓰던 내용이 있으면 닫기 전에 한 번 물어봅니다.
-    val now = listOf(title, priority, catId, unit, repeat, weekdays, monthDays, start, end, time, cleanSubs(), cleanMemos())
+    val now = listOf(title, priority, catId, unit, repeat, weekdays, monthDays, start, end, time, alarm, cleanSubs(), cleanMemos())
     val before = remember { now }
     val leave: () -> Unit = { if (now != before) confirmLeave = true else onCancel() }
     BackHandler { if (page != Page.MAIN) page = Page.MAIN else leave() }
@@ -203,9 +206,10 @@ fun EditSheet(
             dayOfMonth = 0,
             startDate = s,
             endDate = e,
-            time = time.ifBlank { null }
+            time = time.ifBlank { null },
+            alarm = alarm
         )
-        onSave(task, ex, cleanMemos(), cleanSubs().map { it.text to it.done })
+        onSave(task, ex, cleanMemos(), cleanSubs().map { SubTask(id = it.id, taskId = 0L, text = it.text, done = it.done) })
         onDone()
     }
 
@@ -230,7 +234,7 @@ fun EditSheet(
             onEnd = { end = it }
         )
 
-        Page.ALARM -> AlarmPage(settings, onSettings) { page = Page.MAIN }
+        Page.ALARM -> AlarmPage(alarm, settings, { alarm = it }) { page = Page.MAIN }
 
         Page.MAIN -> Column(Modifier.fillMaxWidth()) {
             PageHeader(if (ex == null) "새 할 일" else "할 일 수정", leave) {
@@ -313,11 +317,13 @@ fun EditSheet(
                     ValueLine(
                         R.drawable.ic_row_bell, "알림",
                         when {
-                            !settings.notifOn -> "꺼짐"
+                            !settings.notifOn -> "앱 알림 꺼짐"
+                            alarm == -2 -> "없음"
                             endless -> "무기한은 알림 없음"
-                            time.isBlank() -> "시간을 정하면 알려줘요"
-                            !target -> "알림 대상이 아님"
-                            else -> LEADS.firstOrNull { it.first == settings.lead }?.second ?: "${settings.lead}분 전"
+                            time.isBlank() && alarm != -2 -> "시간을 정하면 알려줘요"
+                            alarm >= 0 -> leadLabel(alarm)
+                            !target -> "기본 · 받지 않음"
+                            else -> "기본 · " + leadLabel(settings.lead)
                         }
                     ) {
                         opened = ""
@@ -331,14 +337,14 @@ fun EditSheet(
                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
                             subs.forEachIndexed { i, s ->
                                 Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (s.text.isNotBlank()) {
+                                    if (s.text.isNotBlank() && !(repeat && !endless)) {
                                         TomatoCheck(s.done, tomatoOf(priority)) { subs[i] = subs[i].copy(done = !s.done) }
                                     } else Spacer(Modifier.width(8.dp))
                                     PlainField(
                                         s.text,
                                         { v ->
                                             subs[i] = subs[i].copy(text = v.replace("\n", ""))
-                                            if (i == subs.lastIndex && v.isNotBlank()) subs.add(SubDraft("", false))
+                                            if (i == subs.lastIndex && v.isNotBlank()) subs.add(SubDraft(0L, "", false))
                                         },
                                         if (i == 0) "하위 작업" else "하위 작업 추가",
                                         Modifier.weight(1f)
@@ -356,7 +362,7 @@ fun EditSheet(
                                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 Row(verticalAlignment = Alignment.Top) {
                                     PlainField(
-                                        m, { memos[i] = it }, "메모",
+                                        m, { memos[i] = it }, "노트",
                                         Modifier.weight(1f).padding(vertical = 13.dp), singleLine = false
                                     )
                                     if (memos.size > 1 || m.isNotBlank()) RemoveButton {
@@ -366,7 +372,7 @@ fun EditSheet(
                                 }
                             }
                             if (memos.last().isNotBlank()) {
-                                TextButton(onClick = { memos.add("") }) { Text("+ 메모 하나 더") }
+                                TextButton(onClick = { memos.add("") }) { Text("+ 노트 하나 더") }
                             }
                         }
                     }
@@ -389,7 +395,7 @@ fun EditSheet(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("삭제할까요?") },
-            text = { Text("'${ex.title}' 과(와) 메모, 완료 기록이 모두 지워져요.") },
+            text = { Text("'${ex.title}' 과(와) 하위 작업, 노트, 완료 기록이 모두 지워져요.") },
             dismissButton = { CancelButton(onClick = { confirmDelete = false }) },
             confirmButton = { AppButton(onClick = { confirmDelete = false; onDelete(ex.id) }) { Text("삭제") } }
         )
@@ -481,35 +487,35 @@ private fun RepeatPage(
     }
 }
 
-/** 알림: 설정 화면에 있는 것과 같은 값이라 모든 할 일에 함께 적용됩니다. */
+/** 이 할 일의 알림. "기본"은 설정 → 알림에서 정한 값을 따릅니다. */
 @Composable
-private fun AlarmPage(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, onBack: () -> Unit) {
+private fun AlarmPage(alarm: Int, settings: Settings, onPick: (Int) -> Unit, onBack: () -> Unit) {
+    val target = settings.minPriority
     Column(Modifier.fillMaxWidth()) {
         PageHeader("알림", onBack)
         PageScroll(rememberScrollState(), Modifier.weight(1f)) {
             Text(
-                "여기서 바꾸면 모든 할 일에 바로 똑같이 적용돼요.",
+                if (settings.notifOn) "이 할 일에만 적용돼요. 시간이 정해진 할 일에 알림이 와요."
+                else "지금은 설정에서 앱 알림이 꺼져 있어서, 골라 둬도 알림이 오지 않아요.",
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(start = 8.dp)
             )
             RowCard {
-                SwitchLine(R.drawable.ic_row_bell, "알림 받기", settings.notifOn) { v -> onChange { it.copy(notifOn = v) } }
+                ChoiceLine(
+                    "기본",
+                    alarm == -1,
+                    sub = "설정을 따라요 · " + leadLabel(settings.lead) +
+                        (if (target >= 4) "" else if (target == 2) " (지금 따기 · 얼른 솎기만)" else " (지금 따기만)")
+                ) { onPick(-1) }
+                Line()
+                ChoiceLine("알림 없음", alarm == -2) { onPick(-2) }
             }
-            if (settings.notifOn) {
-                SectionLabel("언제 알려줄까요?")
-                RowCard {
-                    LEADS.forEachIndexed { i, (v, l) ->
-                        if (i > 0) Line()
-                        ChoiceLine(l, settings.lead == v) { onChange { it.copy(lead = v) } }
-                    }
-                }
-                SectionLabel("알림 대상")
-                RowCard {
-                    TARGETS.forEachIndexed { i, (v, l) ->
-                        if (i > 0) Line()
-                        ChoiceLine(l, settings.minPriority == v) { onChange { it.copy(minPriority = v) } }
-                    }
+            SectionLabel("직접 정하기")
+            RowCard {
+                LEADS_MORE.forEachIndexed { i, (v, l) ->
+                    if (i > 0) Line()
+                    ChoiceLine(l, alarm == v) { onPick(v) }
                 }
             }
         }
@@ -558,7 +564,7 @@ fun LineIcon(id: Int, modifier: Modifier = Modifier) {
 private fun SwitchLine(icon: Int, label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         LineIcon(icon)
-        Text(label, fontSize = 16.sp, modifier = Modifier.weight(1f).padding(start = 16.dp))
+        Text(label, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 14.dp))
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
@@ -570,7 +576,7 @@ fun ValueLine(icon: Int, label: String, value: String, tomato: Int? = null, onCl
         verticalAlignment = Alignment.CenterVertically
     ) {
         LineIcon(icon)
-        Text(label, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, end = 12.dp))
+        Text(label, fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(start = 14.dp, end = 12.dp))
         Spacer(Modifier.weight(1f))
         if (tomato != null) {
             Tomato(tomato, size = 20.dp)
@@ -600,7 +606,7 @@ fun ChoiceLine(label: String, selected: Boolean, tomato: Int = 0, sub: String? =
     ) {
         Tomato(tomato, size = 26.dp, filled = selected)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(label, fontSize = 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
             if (sub != null) Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
         }
     }
@@ -614,8 +620,9 @@ private fun BigPick(text: String, open: Boolean, modifier: Modifier, onClick: ()
     ) {
         Text(
             text,
-            fontSize = 18.sp,
+            fontSize = 16.sp,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             color = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
     }

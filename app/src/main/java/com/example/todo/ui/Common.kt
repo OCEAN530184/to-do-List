@@ -30,6 +30,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.todo.R
 import com.example.todo.data.SubTask
 import com.example.todo.data.Task
 import com.example.todo.domain.Data
@@ -77,13 +80,16 @@ import kotlinx.coroutines.delay
 
 val RED = Color(0xFFC62F2F)
 
+/** 기한이 지난 할 일 표시 (삭제 · 1순위 빨강과 겹치지 않게 갈색 주황) */
+val LATE = Color(0xFFA85410)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppChip(label: String, selected: Boolean, dotColor: Long? = null, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(label, fontSize = 13.sp) },
+        label = { Text(label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = if (dotColor != null) {
             { Tomato(tomatoFor(dotColor), size = 18.dp) }
         } else null,
@@ -128,22 +134,22 @@ fun EmptyText(text: String = "할 일이 없어요") {
 fun SectionLabel(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.labelMedium,
+        fontSize = 13.sp,
         color = MaterialTheme.colorScheme.outline,
         modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)
     )
 }
 
 /** 목록 안에서 하위 작업을 체크하고 접는 일. MainScreen 이 채워 줍니다. */
-class SubActions(val folded: Set<Long>, val onToggle: (SubTask) -> Unit, val onFold: (Long) -> Unit)
+class SubActions(val folded: Set<Long>, val onToggle: (Task, SubTask, LocalDate) -> Unit, val onFold: (Long) -> Unit)
 
-val LocalSubActions = compositionLocalOf { SubActions(emptySet(), {}, {}) }
+val LocalSubActions = compositionLocalOf { SubActions(emptySet(), { _, _, _ -> }, {}) }
 
 /** 하위 작업이 이보다 많으면 접을 수 있습니다. */
 private const val FOLD_OVER = 3
 
 @Composable
-private fun SubList(task: Task, subs: List<SubTask>) {
+private fun SubList(task: Task, subs: List<SubTask>, date: LocalDate, data: Data) {
     val actions = LocalSubActions.current
     val foldable = subs.size > FOLD_OVER
     val folded = foldable && task.id in actions.folded
@@ -159,7 +165,7 @@ private fun SubList(task: Task, subs: List<SubTask>) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "하위 작업 ${subs.count { it.done }}/${subs.size}",
+                    "하위 작업 ${subs.count { data.subIsDone(task, it, date) }}/${subs.size}",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f)
@@ -168,24 +174,25 @@ private fun SubList(task: Task, subs: List<SubTask>) {
             }
         }
         if (!folded) subs.forEach { s ->
+            val sd = data.subIsDone(task, s, date)
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .toggleable(value = s.done, role = Role.Checkbox, onValueChange = { actions.onToggle(s) })
+                    .toggleable(value = sd, role = Role.Checkbox, onValueChange = { actions.onToggle(task, s, date) })
                     .heightIn(min = 40.dp)
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Tomato(if (s.done) tomatoOf(1) else tomatoOf(task.priority), size = 20.dp, filled = s.done)
+                Tomato(if (sd) tomatoOf(1) else tomatoOf(task.priority), size = 20.dp, filled = sd)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     s.text,
                     fontSize = 14.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    textDecoration = if (s.done) TextDecoration.LineThrough else null,
-                    color = if (s.done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                    textDecoration = if (sd) TextDecoration.LineThrough else null,
+                    color = if (sd) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -214,8 +221,7 @@ fun TaskRow(
         cat?.name,
         task.unitLabel(),
         task.time,
-        if (subs.isNotEmpty() && !showSubs) "☑${subs.count { it.done }}/${subs.size}" else null,
-        if (memos.isNotEmpty()) "📝${memos.size}" else null
+        if (subs.isNotEmpty() && !showSubs) "☑${subs.count { data.subIsDone(task, it, date ?: today) }}/${subs.size}" else null
     ).joinToString(" · ")
 
     Column(Modifier.fillMaxWidth()) {
@@ -234,17 +240,16 @@ fun TaskRow(
                     textDecoration = if (done) TextDecoration.LineThrough else null,
                     color = when {
                         done -> MaterialTheme.colorScheme.outline
-                        overdue -> RED
                         else -> MaterialTheme.colorScheme.onSurface
-                    },
-                    fontWeight = if (overdue) androidx.compose.ui.text.font.FontWeight.SemiBold else null
+                    }
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(Color(cat?.color ?: 0xFFCCCCCCL)))
                     Spacer(Modifier.width(5.dp))
+                    if (overdue) Text("기한 지남 · ", fontSize = 13.sp, color = LATE, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     Text(
                         meta,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.outline
@@ -252,7 +257,29 @@ fun TaskRow(
                 }
             }
         }
-        if (showSubs && subs.isNotEmpty()) SubList(task, subs)
+        if (showSubs && subs.isNotEmpty()) SubList(task, subs, date ?: today, data)
+        // 노트는 줄마다 두 줄까지만, 뒷부분은 잘립니다.
+        if (memos.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(start = 52.dp, end = 8.dp, bottom = 8.dp)) {
+            memos.forEach { m ->
+                Row(Modifier.padding(top = 2.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_nav_memo),
+                        contentDescription = "노트",
+                        tint = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.padding(top = 2.dp).size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        m.text.trim().replace("\n", " "),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+            }
+        }
     }
 }
 

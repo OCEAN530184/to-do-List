@@ -144,17 +144,18 @@ fun DetailSheet(
             SectionLabel("하위 작업")
             subs.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TomatoCheck(s.done, tomatoOf(task.priority)) { onToggleSub(s) }
+                    val sd = data.subIsDone(task, s, d)
+                    TomatoCheck(sd, tomatoOf(task.priority)) { onToggleSub(s) }
                     Text(
                         s.text,
-                        textDecoration = if (s.done) TextDecoration.LineThrough else null,
-                        color = if (s.done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                        textDecoration = if (sd) TextDecoration.LineThrough else null,
+                        color = if (sd) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
         }
         if (memos.isNotEmpty()) {
-            SectionLabel("메모")
+            SectionLabel("노트")
             memos.forEach { m ->
                 Text(
                     m.text,

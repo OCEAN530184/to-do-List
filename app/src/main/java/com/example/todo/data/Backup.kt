@@ -18,7 +18,7 @@ object Backup {
         val comps = dao.getCompletions()
 
         val root = JSONObject()
-        root.put("version", 4)
+        root.put("version", 5)
 
         val so = JSONObject()
         so.put("name", s.name)
@@ -65,6 +65,7 @@ object Backup {
             o.put("time", t.time ?: JSONObject.NULL)
             o.put("createdAt", t.createdAt)
             o.put("lastDoneAt", t.lastDoneAt)
+            o.put("alarm", t.alarm)
             ta.put(o)
         }
         root.put("tasks", ta)
@@ -76,6 +77,10 @@ object Backup {
         val sa = JSONArray()
         for (x in subs) sa.put(JSONObject().put("id", x.id).put("taskId", x.taskId).put("text", x.text).put("done", x.done).put("position", x.position))
         root.put("subtasks", sa)
+
+        val sda = JSONArray()
+        for (x in dao.getSubDone()) sda.put(JSONObject().put("subId", x.subId).put("dateKey", x.dateKey))
+        root.put("subDone", sda)
 
         val cpa = JSONArray()
         for (x in comps) cpa.put(JSONObject().put("taskId", x.taskId).put("dateKey", x.dateKey).put("doneAt", x.doneAt))
@@ -118,7 +123,8 @@ object Backup {
                 endDate = it.str("endDate"),
                 time = it.str("time"),
                 createdAt = it.optLong("createdAt", System.currentTimeMillis()),
-                lastDoneAt = it.optLong("lastDoneAt", 0)
+                lastDoneAt = it.optLong("lastDoneAt", 0),
+                alarm = it.optInt("alarm", -1)
             )
         }
         val memos = root.getJSONArray("memos").objs().map {
@@ -127,6 +133,9 @@ object Backup {
         val subs = root.getJSONArray("subtasks").objs().map {
             SubTask(it.getLong("id"), it.getLong("taskId"), it.getString("text"), it.optBoolean("done", false), it.optInt("position", 0))
         }
+        val subIds = subs.map { it.id }.toSet()
+        val subDone = root.optJSONArray("subDone")?.objs()?.map { SubDone(it.getLong("subId"), it.getString("dateKey")) }
+            ?.filter { it.subId in subIds }.orEmpty()
         val comps = root.getJSONArray("completions").objs().map {
             Completion(it.getLong("taskId"), it.getString("dateKey"), it.optLong("doneAt", 0))
         }
@@ -187,6 +196,7 @@ object Backup {
             dao.insertTasks(tasks)
             dao.insertMemos(memos)
             dao.insertSubTasks(subs)
+            dao.insertSubDones(subDone)
             dao.insertCompletions(comps)
             if (folders != null && notes != null) {
                 dao.clearNotes()

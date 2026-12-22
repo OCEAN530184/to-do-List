@@ -12,12 +12,14 @@ import com.example.todo.data.Note
 import com.example.todo.data.NoteFolder
 import com.example.todo.data.Settings
 import com.example.todo.data.SettingsStore
+import com.example.todo.data.SubDone
 import com.example.todo.data.SubTask
 import com.example.todo.data.Task
 import com.example.todo.data.TodoDatabase
 import com.example.todo.data.toggleCompletion
 import com.example.todo.domain.Data
 import com.example.todo.domain.buildData
+import com.example.todo.domain.isRepeat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +43,7 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         dao.observeSubTasks(),
         dao.observeCompletions()
     ) { t, c, m, s, d -> buildData(t, c, m, s, d) }
+        .combine(dao.observeSubDone()) { data, sd -> data.copy(subDone = sd.map { "${it.subId}|${it.dateKey}" }.toSet()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Data.EMPTY)
 
     /** 메모장: 최근에 쓴 메모가 앞 */
@@ -64,7 +67,7 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveTask(task: Task, previous: Task?, memos: List<String>, subs: List<Pair<String, Boolean>>) = write {
+    fun saveTask(task: Task, previous: Task?, memos: List<String>, subs: List<SubTask>) = write {
         val id = if (task.id == 0L) dao.insertTask(task) else {
             dao.updateTask(task)
             task.id
@@ -74,9 +77,12 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         }
         dao.deleteMemosOf(id)
         memos.forEachIndexed { i, m -> dao.insertMemo(Memo(taskId = id, text = m, position = i)) }
-        dao.deleteSubTasksOf(id)
+        // 하위 작업은 번호를 유지한 채 고쳐서, 날짜별 체크 기록이 남게 합니다.
+        val keep = subs.map { it.id }.filter { it != 0L }.toSet()
+        dao.getSubTasksOf(id).filter { it.id !in keep }.forEach { dao.deleteSubTaskById(it.id) }
         subs.forEachIndexed { i, s ->
-            dao.insertSubTask(SubTask(taskId = id, text = s.first, done = s.second, position = i))
+            val x = s.copy(taskId = id, position = i)
+            if (s.id == 0L) dao.insertSubTask(x) else dao.updateSubTask(x)
         }
     }
 
@@ -97,7 +103,13 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         foldPrefs.edit().putStringSet("tasks", s.map { it.toString() }.toSet()).apply()
     }
 
-    fun toggleSub(sub: SubTask) = write { dao.updateSubTask(sub.copy(done = !sub.done)) }
+    fun toggleSub(task: Task, sub: SubTask, date: LocalDate) = write {
+        if (data.value.tasks.firstOrNull { it.id == task.id }?.isRepeat() == true) {
+            val key = date.toString()
+            if ("${sub.id}|$key" in data.value.subDone) dao.removeSubDone(sub.id, key)
+            else dao.addSubDone(SubDone(sub.id, key))
+        } else dao.updateSubTask(sub.copy(done = !sub.done))
+    }
 
     /** 끌어서 바꾼 순서를 저장합니다. (등록 시각 값을 새 순서대로 다시 나눠 가짐)  */
     fun reorder(newOrder: List<Task>) = write {

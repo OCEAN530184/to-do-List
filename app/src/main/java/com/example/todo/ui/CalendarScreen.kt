@@ -1,13 +1,11 @@
 package com.example.todo.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,6 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -74,84 +79,261 @@ fun CalendarScreen(
     selected: LocalDate,
     onSelect: (LocalDate) -> Unit,
     onTask: (Task, LocalDate) -> Unit,
-    onToggle: (Task, LocalDate) -> Unit
+    onToggle: (Task, LocalDate) -> Unit,
+    onAdd: (LocalDate) -> Unit
 ) {
     var weekMode by rememberSaveable { mutableStateOf(false) }
     var anchor by rememberSaveable { mutableStateOf(selected) }
     val toToday = { anchor = today; onSelect(today) }
     val current by rememberUpdatedState(anchor)
+    val sel by rememberUpdatedState(selected)
+    val select by rememberUpdatedState(onSelect)
     val moveMonth = remember { { n: Long -> anchor = current.withDayOfMonth(1).plusMonths(n) } }
-    val moveWeek = remember { { n: Long -> anchor = current.plusWeeks(n) } }
+    // 주를 넘기면 같은 요일이 선택된 채로 넘어갑니다.
+    val moveWeek = remember {
+        { n: Long ->
+            val d = sel.plusWeeks(n)
+            anchor = d
+            select(d)
+        }
+    }
+    val pick: (LocalDate) -> Unit = { d -> onSelect(d); anchor = d }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        CalHeader(weekMode, anchor, if (weekMode) moveWeek else moveMonth, toToday)
+        ModeTabs(weekMode) { w ->
+            weekMode = w
+            anchor = selected
+        }
         if (!weekMode) {
-            // 위 절반: 요일/날짜만 있는 달력 (할 일이 있으면 태그 색 점 최대 3개)
-            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)) {
-                CalHeader(false, anchor, { weekMode = it }, { anchor = it }, toToday)
-                MonthGrid(
-                    data, anchor, today, selected, { d -> onSelect(d); anchor = d },
-                    Modifier.weight(1f).swipePages(moveMonth)
-                )
-            }
-            // 아래 절반: 선택한 날짜(기본 오늘)의 할 일
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 16.dp, top = 14.dp, bottom = 88.dp)
-            ) {
-                val list = data.sortedForDay(data.onDay(selected), selected)
-                Text(
-                    longDate(selected),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-                if (list.isEmpty()) EmptyText("새 할 일을 만들려면 + 를 누르세요")
-                list.forEach { t ->
-                    TaskRow(t, data, selected, today, onToggle = { onToggle(t, selected) }, onClick = { onTask(t, selected) })
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-            }
+            MonthGrid(data, anchor, today, selected, pick, Modifier.weight(1f).swipePages(moveMonth))
+            DayCard(data, selected, today, onTask, onToggle, onAdd, Modifier.weight(1f))
         } else {
-            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp)) {
-                CalHeader(true, anchor, { weekMode = it }, { anchor = it }, toToday)
-                Column(Modifier.weight(1f).swipePages(moveWeek).verticalScroll(rememberScrollState()).padding(bottom = 88.dp)) {
-                    WeekView(data, anchor, today, onTask)
-                }
+            WeekStrip(data, anchor, today, selected, pick, Modifier.swipePages(moveWeek))
+            DayCard(data, selected, today, onTask, onToggle, onAdd, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun CalHeader(weekMode: Boolean, anchor: LocalDate, onMove: (Long) -> Unit, onToday: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        ArrowButton("‹", "이전") { onMove(-1) }
+        val label = if (weekMode) {
+            val m = weekStart(anchor)
+            val e = m.plusDays(6)
+            if (m.month == e.month) "${m.monthValue}월 ${m.dayOfMonth}일~${e.dayOfMonth}일"
+            else "${m.monthValue}월 ${m.dayOfMonth}일~${e.monthValue}월 ${e.dayOfMonth}일"
+        } else "${anchor.year}년 ${anchor.monthValue}월"
+        // 달이 바뀌는 주처럼 긴 제목은 끝을 줄여서 버튼과 겹치지 않게 합니다.
+        Text(
+            label,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        ArrowButton("›", "다음") { onMove(1) }
+        Spacer(Modifier.weight(0.01f))
+        AppChip("오늘", false, onClick = onToday)
+    }
+}
+
+@Composable
+private fun ArrowButton(text: String, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Text(text, fontSize = 24.sp, color = MaterialTheme.colorScheme.primary) }
+}
+
+/** 월간 / 주간 탭. 고른 탭이 아래 달력과 이어져 보입니다. */
+@Composable
+private fun ModeTabs(weekMode: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        listOf(false to "월간", true to "주간").forEach { (w, label) ->
+            val on = w == weekMode
+            Box(
+                Modifier
+                    .width(96.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .background(if (on) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceVariant)
+                    .selectable(selected = on, role = Role.Tab) { onChange(w) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    fontSize = 15.sp,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+    }
+}
+
+/** 한 주 7칸. 칸마다 날짜와 그날 할 일(최대 3개)이 보이고, 누르면 아래에 그날 목록이 나옵니다. */
+@Composable
+private fun WeekStrip(
+    data: Data,
+    anchor: LocalDate,
+    today: LocalDate,
+    selected: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+    modifier: Modifier
+) {
+    val start = weekStart(anchor)
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            CAL_DAYS.forEachIndexed { i, n ->
+                Text(
+                    n,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    fontSize = 13.sp,
+                    color = if (i == 0) RED else MaterialTheme.colorScheme.outline
+                )
+            }
+        }
+        HorizontalDivider(color = line)
+        Row(Modifier.fillMaxWidth().height(112.dp)) {
+            for (i in 0..6) {
+                val d = start.plusDays(i.toLong())
+                if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+                WeekCell(d, today, d == selected, data, Modifier.weight(1f).fillMaxHeight()) { onSelect(d) }
             }
         }
     }
 }
 
 @Composable
-private fun CalHeader(
-    weekMode: Boolean,
-    anchor: LocalDate,
-    onWeekMode: (Boolean) -> Unit,
-    onAnchor: (LocalDate) -> Unit,
-    onToday: () -> Unit
+private fun WeekCell(d: LocalDate, today: LocalDate, isSel: Boolean, data: Data, modifier: Modifier, onClick: () -> Unit) {
+    val list = data.sortedForDay(data.tasks.filter { it.occursOn(d) }, d)
+    Column(
+        modifier
+            .background(if (isSel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .selectable(selected = isSel, onClick = onClick)
+            .padding(horizontal = 3.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (d == today) MaterialTheme.colorScheme.primary else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "${d.dayOfMonth}",
+                fontSize = 15.sp,
+                fontWeight = if (d == today || isSel) FontWeight.Bold else FontWeight.Normal,
+                color = when {
+                    d == today -> MaterialTheme.colorScheme.onPrimary
+                    d.dayOfWeek == DayOfWeek.SUNDAY -> RED
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        list.take(3).forEach { t ->
+            val done = data.isDone(t, d)
+            Text(
+                t.title,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                textDecoration = if (done) TextDecoration.LineThrough else null,
+                color = if (done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(data.cat(t.categoryId)?.color ?: 0xFFCCCCCCL).copy(alpha = 0.35f))
+                    .padding(horizontal = 2.dp)
+            )
+        }
+        if (list.size > 3) Text("+${list.size - 3}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+/** 선택한 날의 할 일 카드 (월간 · 주간 공통) */
+@Composable
+private fun DayCard(
+    data: Data,
+    day: LocalDate,
+    today: LocalDate,
+    onTask: (Task, LocalDate) -> Unit,
+    onToggle: (Task, LocalDate) -> Unit,
+    onAdd: (LocalDate) -> Unit,
+    modifier: Modifier
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = {
-            onAnchor(if (weekMode) anchor.minusWeeks(1) else anchor.withDayOfMonth(1).minusMonths(1))
-        }) { Text("‹", fontSize = 22.sp) }
-        val label = if (weekMode) {
-            val m = weekStart(anchor)
-            "${m.monthValue}/${m.dayOfMonth} ~ ${m.plusDays(6).monthValue}/${m.plusDays(6).dayOfMonth}"
-        } else "${anchor.year}년 ${anchor.monthValue}월"
-        Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-        TextButton(onClick = {
-            onAnchor(if (weekMode) anchor.plusWeeks(1) else anchor.withDayOfMonth(1).plusMonths(1))
-        }) { Text("›", fontSize = 22.sp) }
-        Spacer(Modifier.weight(1f))
-        AppChip("오늘", false, onClick = onToday)
-        Spacer(Modifier.width(6.dp))
-        AppChip("월", !weekMode) { onWeekMode(false) }
-        Spacer(Modifier.width(6.dp))
-        AppChip("주", weekMode) { onWeekMode(true) }
+    val list = data.sortedForDay(data.onDay(day), day)
+    val line = MaterialTheme.colorScheme.outline
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 12.dp, end = 16.dp, top = 16.dp, bottom = 88.dp)
+    ) {
+        Row(Modifier.padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(longDate(day), style = MaterialTheme.typography.titleMedium)
+            if (day == today) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "오늘",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
+        }
+        if (list.isEmpty()) {
+            Text(
+                "할 일이 없어요",
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp)
+            )
+        }
+        list.forEach { t ->
+            TaskRow(t, data, day, today, onToggle = { onToggle(t, day) }, onClick = { onTask(t, day) })
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        // 점선 상자: 이 날짜로 새 할 일 쓰기
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, top = 12.dp)
+                .height(50.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .drawBehind {
+                    drawRoundRect(
+                        color = line.copy(alpha = 0.5f),
+                        cornerRadius = CornerRadius(16.dp.toPx()),
+                        style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+                    )
+                }
+                .clickable { onAdd(day) },
+            contentAlignment = Alignment.Center
+        ) {
+            Text("+ 이 날에 할 일 추가", fontSize = 15.sp, color = MaterialTheme.colorScheme.outline)
+        }
     }
 }
 
@@ -167,14 +349,20 @@ private fun MonthGrid(
     val first = anchor.withDayOfMonth(1)
     val start = weekStart(first)
     val weeks = ((first.dayOfWeek.value % 7) + first.lengthOfMonth() + 6) / 7
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(bottom = 4.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             CAL_DAYS.forEachIndexed { i, n ->
                 Text(
                     n,
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = if (i == 0) RED else MaterialTheme.colorScheme.outline
                 )
             }
@@ -239,106 +427,6 @@ private fun DateCell(
             verticalAlignment = Alignment.CenterVertically
         ) {
             dots.forEach { c -> Box(Modifier.size(5.dp).clip(CircleShape).background(Color(c))) }
-        }
-    }
-}
-
-@Composable
-private fun WeekView(data: Data, anchor: LocalDate, today: LocalDate, onTask: (Task, LocalDate) -> Unit) {
-    val start = weekStart(anchor)
-    for (i in 0..6) {
-        val d = start.plusDays(i.toLong())
-        val list = data.sortedForDay(data.tasks.filter { it.occursOn(d) }, d)
-        val sundayRed = d.dayOfWeek == DayOfWeek.SUNDAY
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .then(if (d == today) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp)) else Modifier)
-                .padding(12.dp)
-        ) {
-            Column(Modifier.width(42.dp)) {
-                Text(
-                    "${d.dayOfMonth}일",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    lineHeight = 17.sp,
-                    color = if (sundayRed) RED else MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    CAL_DAYS[i],
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    color = if (sundayRed) RED else MaterialTheme.colorScheme.outline
-                )
-            }
-            Column(Modifier.weight(1f)) {
-                if (list.isEmpty()) Text("-", color = MaterialTheme.colorScheme.outline)
-                list.forEach { t -> WeekTaskCard(t, d, data, onTask) }
-            }
-        }
-    }
-    // 무기한 할 일은 끝나기 전까지 항상 맨 뒤에 한 번 보여줍니다.
-    val open = data.tasks.filter { it.unit == "NONE" && !data.isDone(it, start) }
-    if (open.isNotEmpty()) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .padding(12.dp)
-        ) {
-            Text("무기한", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
-            open.forEach { t -> WeekTaskCard(t, start, data, onTask) }
-        }
-    }
-}
-
-@Composable
-private fun WeekTaskCard(t: Task, d: LocalDate, data: Data, onTask: (Task, LocalDate) -> Unit) {
-    val done = data.isDone(t, d)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 3.dp)
-            .height(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .clickable { onTask(t, d) }
-    ) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(Color(data.cat(t.categoryId)?.color ?: 0xFFCCCCCCL)))
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
-            Text(
-                t.title,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
-                color = if (done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
-            )
-            if (t.time != null) {
-                Text(t.time, fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.outline)
-            }
-            data.subsOf(t).forEach { s ->
-                Text(
-                    (if (s.done) "☑ " else "☐ ") + s.text,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    textDecoration = if (s.done) TextDecoration.LineThrough else null,
-                    color = MaterialTheme.colorScheme.outline
-                )
-            }
-            data.memosOf(t).forEach { m ->
-                Text(
-                    "📝 " + m.text.replace("\n", " ").take(80) + (if (m.text.length > 80) "…" else ""),
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    color = MaterialTheme.colorScheme.outline
-                )
-            }
         }
     }
 }

@@ -77,7 +77,7 @@ fun MatrixScreen(data: Data, today: LocalDate, onQuadrant: (Int) -> Unit) {
                 ) {
                     for (c in 0..1) {
                         val p = r * 2 + c + 1
-                        Tile(p, lists[p - 1], data, Modifier.weight(1f).fillMaxHeight()) { onQuadrant(p) }
+                        Tile(p, lists[p - 1], data, today, Modifier.weight(1f).fillMaxHeight()) { onQuadrant(p) }
                     }
                 }
             }
@@ -86,7 +86,7 @@ fun MatrixScreen(data: Data, today: LocalDate, onQuadrant: (Int) -> Unit) {
 }
 
 @Composable
-private fun Tile(p: Int, tasks: List<Task>, data: Data, modifier: Modifier, onClick: () -> Unit) {
+private fun Tile(p: Int, tasks: List<Task>, data: Data, today: LocalDate, modifier: Modifier, onClick: () -> Unit) {
     BoxWithConstraints(
         modifier
             .clip(RoundedCornerShape(28.dp))
@@ -95,7 +95,7 @@ private fun Tile(p: Int, tasks: List<Task>, data: Data, modifier: Modifier, onCl
             .padding(14.dp)
     ) {
         // 칸 높이에 들어가는 만큼 보여주고, 넘치면 마지막 줄은 "+n개 더"
-        val itemH = 46.dp
+        val itemH = 48.dp
         val room = maxHeight - 32.dp
         val fit = (room / itemH).toInt().coerceAtLeast(1)
         val show = if (tasks.size <= fit) tasks.size
@@ -106,6 +106,7 @@ private fun Tile(p: Int, tasks: List<Task>, data: Data, modifier: Modifier, onCl
                     QUADRANTS[p - 1],
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Text("${tasks.size}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.outline)
@@ -113,20 +114,20 @@ private fun Tile(p: Int, tasks: List<Task>, data: Data, modifier: Modifier, onCl
             Spacer(Modifier.height(6.dp))
             if (tasks.isEmpty()) Text("비어 있어요", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
             tasks.take(show).forEach { t ->
-                // 시간 · 하위 작업 · 메모 중 먼저 있는 것 한 줄만
+                // 시간 · 하위 작업 · 노트 중 먼저 있는 것 한 줄만
                 val subLine = t.time
-                    ?: data.subsOf(t).firstOrNull { !it.done }?.text
+                    ?: data.subsOf(t).firstOrNull { !data.subIsDone(t, it, today) }?.text
                     ?: data.memosOf(t).firstOrNull()?.text
                 Row(Modifier.fillMaxWidth().height(itemH)) {
                     Tomato(tomatoOf(p), size = 18.dp)
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(t.title, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(t.title, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (subLine != null) {
                             Text(
                                 subLine.replace("\n", " "),
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.outline

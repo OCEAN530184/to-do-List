@@ -67,7 +67,7 @@ fun TagScreen(
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("태그", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text("카테고리", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = { showTools = !showTools }) {
                 Text(if (showTools) "닫기" else if (toolsActive) "검색·정렬 적용 중" else "검색·정렬")
             }
@@ -77,7 +77,7 @@ fun TagScreen(
                 AppField(
                     value = query,
                     onValueChange = { query = it.replace("\n", "") },
-                    placeholder = { Text("검색 (제목·메모)") },
+                    placeholder = { Text("검색 (제목·노트)") },
                     singleLine = true,
                     trailingIcon = if (query.isEmpty()) null else {
                         { TextButton(onClick = { query = "" }) { Text("지우기") } }
@@ -91,9 +91,9 @@ fun TagScreen(
                 }
             }
         }
-        // 태그 보기는 상단에 항상 보입니다.
+        // 카테고리 보기는 상단에 항상 보입니다.
         ChipRow(wrap = false) {
-            AppChip("모든 태그", catFilter == null) { catFilter = null }
+            AppChip("모든 카테고리", catFilter == null) { catFilter = null }
             data.cats.forEach { c -> AppChip(c.name, catFilter == c.id, dotColor = c.color) { catFilter = c.id } }
         }
         ChipRow {
@@ -102,7 +102,7 @@ fun TagScreen(
             }
         }
 
-        // 구분/태그가 바뀌면 스크롤과 "더보기" 상태가 처음으로 돌아갑니다.
+        // 구분/카테고리가 바뀌면 스크롤과 "더보기" 상태가 처음으로 돌아갑니다.
         key(show, catFilter) {
             val limits = remember { mutableStateMapOf<String, Int>() }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 88.dp)) {
@@ -239,9 +239,7 @@ private fun DoneGroup(
                     e.task, data, e.date, today,
                     onToggle = { onToggle(e.task, e.date ?: today) },
                     onClick = { onOpen(e.task, e.date) },
-                    extra = shortDate(e.date ?: e.sortDate),
-                    // 반복 할 일은 날짜마다 한 줄씩이라 하위 작업은 개수만 보여줍니다.
-                    showSubs = e.date == null
+                    extra = shortDate(e.date ?: e.sortDate)
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }

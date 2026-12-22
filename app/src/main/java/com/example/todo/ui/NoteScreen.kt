@@ -136,95 +136,6 @@ private fun noteDate(ms: Long): String {
     return if (d.year == LocalDate.now().year) shortDate(d) else "${d.year}/${shortDate(d)}"
 }
 
-/** 홈 위쪽의 매트릭스 ↔ 전체 메모 전환 버튼 */
-@Composable
-fun HomeSwitch(showNotes: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        listOf(false to "매트릭스", true to "전체 메모").forEach { (v, label) ->
-            val on = v == showNotes
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(if (on) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent)
-                    .clickable { onChange(v) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    fontSize = 14.sp,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun NoteCard(note: Note, folder: NoteFolder?, showFolder: Boolean, bodyLines: Int, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(if (showFolder) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.primaryContainer)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp)
-    ) {
-        if (note.title.isNotBlank()) {
-            Text(note.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (note.body.isNotBlank()) {
-            Text(note.body.trim(), fontSize = 14.sp, lineHeight = 20.sp, maxLines = bodyLines, overflow = TextOverflow.Ellipsis)
-        }
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showFolder) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(Color(folder?.color ?: NO_FOLDER_COLOR)))
-                Spacer(Modifier.width(5.dp))
-            }
-            Text(
-                (if (showFolder) (folder?.name ?: "폴더 없음") + " · " else "") + noteDate(note.createdAt),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.outline
-            )
-        }
-    }
-}
-
-/** 홈의 전체 메모: 폴더와 상관없이 쓴 순서대로 쭉 */
-@Composable
-fun AllNotesScreen(notes: List<Note>, folders: List<NoteFolder>, onOpen: (Note) -> Unit) {
-    var oldFirst by rememberSaveable { mutableStateOf(false) }
-    val list = if (oldFirst) notes.asReversed() else notes
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("전체 메모", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = { oldFirst = !oldFirst }) { Text(if (oldFirst) "오래된순" else "최신순") }
-        }
-        if (list.isEmpty()) EmptyText("새 메모를 쓰려면 + 를 누르세요")
-        LazyColumn(
-            Modifier.weight(1f),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(list, key = { it.id }) { n ->
-                NoteCard(n, folders.firstOrNull { it.id == n.folderId }, true, 8) { onOpen(n) }
-            }
-        }
-    }
-}
-
 /** 맨 바깥부터 이 폴더까지의 길. 잘못된 자료로 고리가 생겨도 멈춥니다. */
 fun folderPath(id: Long, folders: List<NoteFolder>): List<NoteFolder> {
     val out = ArrayList<NoteFolder>()
@@ -263,6 +174,8 @@ fun NoteFoldersScreen(
 ) {
     var editing by remember { mutableStateOf<NoteFolder?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     val path = folderPath(current, folders)
     val here = path.lastOrNull()
     val hereId = here?.id ?: 0L
@@ -279,10 +192,39 @@ fun NoteFoldersScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (here != null) TextButton(onClick = { editing = here }) { Text("폴더 편집") }
-            TextButton(onClick = { creating = true }) { Text("+ 폴더") }
+            TextButton(onClick = { searching = !searching; if (!searching) query = "" }) { Text(if (searching) "닫기" else "검색") }
+            if (here != null && !searching) TextButton(onClick = { editing = here }) { Text("폴더 편집") }
+            if (!searching) TextButton(onClick = { creating = true }) { Text("+ 폴더") }
         }
         // 폴더 안에서는 지금 위치를 보여주고, 누르면 그 폴더로 갑니다.
+        if (searching) {
+            AppField(
+                value = query,
+                onValueChange = { query = it.replace("\n", "") },
+                placeholder = { Text("모든 폴더에서 제목·내용 검색") },
+                singleLine = true,
+                trailingIcon = if (query.isEmpty()) null else {
+                    { TextButton(onClick = { query = "" }) { Text("지우기") } }
+                },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            )
+        }
+        val q = query.trim()
+        if (searching && q.isNotEmpty()) {
+            val found = notes.filter { it.title.contains(q, true) || it.body.contains(q, true) }
+            if (found.isEmpty()) EmptyText("'$q' 이(가) 들어간 메모가 없어요")
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(100.dp),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(found, key = { "s${it.id}" }) { n ->
+                    NoteTile(n, pathName(n.folderId, folders).ifEmpty { "폴더 없음" }) { onOpen(n) }
+                }
+            }
+        } else {
         if (here != null) {
             Row(
                 Modifier
@@ -331,6 +273,7 @@ fun NoteFoldersScreen(
                     items(list, key = { "n${it.id}" }) { n -> NoteTile(n) { onOpen(n) } }
                 }
             }
+        }
         }
     }
 
@@ -408,7 +351,7 @@ private fun FolderTile(folder: NoteFolder, count: Int, onClick: () -> Unit, onLo
 
 /** 네모난 메모. 안에는 내용, 아래에는 제목과 날짜 */
 @Composable
-private fun NoteTile(note: Note, onClick: () -> Unit) {
+private fun NoteTile(note: Note, place: String? = null, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -425,7 +368,7 @@ private fun NoteTile(note: Note, onClick: () -> Unit) {
                 note.body.trim().ifEmpty { note.title },
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
-                maxLines = 5,
+                maxLines = 4,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -439,8 +382,10 @@ private fun NoteTile(note: Note, onClick: () -> Unit) {
             )
         }
         Text(
-            noteDate(note.createdAt),
-            fontSize = 12.sp,
+            (if (place != null) "$place · " else "") + noteDate(note.createdAt),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.outline,
             modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
         )
