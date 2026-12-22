@@ -24,19 +24,19 @@ data class Settings(
     val eveningTime: String = "21:00",
     val dndOn: Boolean = false,
     val dndStart: String = "22:00",
-    val dndEnd: String = "07:00"
+    val dndEnd: String = "07:00",
+    /** 글씨 크기 (%) : 90 작게 · 100 보통 · 115 크게 */
+    val fontScale: Int = 100,
+    /** 한 주를 월요일부터 */
+    val weekMonday: Boolean = false,
+    /** 완료한 일을 목록 아래로 내리기 */
+    val doneToBottom: Boolean = true
 )
 
 class SettingsStore(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun load(): Settings {
-        // 기본 색상은 토마토 가든. 잠깐 기본이었던 텃밭 색을 쓰고 있으면 한 번만 바꿔 줍니다.
-        if (!sp.getBoolean("tomato_v2", false)) {
-            val e = sp.edit().putBoolean("tomato_v2", true)
-            if (sp.getString("theme", null) == "GARDEN") e.putString("theme", "TOMATO")
-            e.apply()
-        }
         val d = Settings()
         return Settings(
             name = sp.getString("name", d.name) ?: d.name,
@@ -60,11 +60,15 @@ class SettingsStore(context: Context) {
             eveningTime = sp.getString("eveningTime", d.eveningTime) ?: d.eveningTime,
             dndOn = sp.getBoolean("dndOn", d.dndOn),
             dndStart = sp.getString("dndStart", d.dndStart) ?: d.dndStart,
-            dndEnd = sp.getString("dndEnd", d.dndEnd) ?: d.dndEnd
-        )
+            dndEnd = sp.getString("dndEnd", d.dndEnd) ?: d.dndEnd,
+            fontScale = sp.getInt("fontScale", d.fontScale),
+            weekMonday = sp.getBoolean("weekMonday", d.weekMonday),
+            doneToBottom = sp.getBoolean("doneToBottom", d.doneToBottom)
+        ).also { com.example.todo.domain.WeekPref.monday = it.weekMonday }
     }
 
     fun save(s: Settings) {
+        com.example.todo.domain.WeekPref.monday = s.weekMonday
         sp.edit()
             .putString("name", s.name)
             .putString("theme", s.theme)
@@ -88,6 +92,9 @@ class SettingsStore(context: Context) {
             .putBoolean("dndOn", s.dndOn)
             .putString("dndStart", s.dndStart)
             .putString("dndEnd", s.dndEnd)
+            .putInt("fontScale", s.fontScale)
+            .putBoolean("weekMonday", s.weekMonday)
+            .putBoolean("doneToBottom", s.doneToBottom)
             .apply()
     }
 }

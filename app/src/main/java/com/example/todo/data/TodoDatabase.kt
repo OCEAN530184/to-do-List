@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Category::class, Task::class, Memo::class, SubTask::class, Completion::class, NoteFolder::class, Note::class, SubDone::class],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class TodoDatabase : RoomDatabase() {
@@ -61,22 +61,39 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 5 → 6: 기억노트로 바뀌면서
+         * - 네 칸 우선순위를 중요도(0 보통 · 1 중요 · 2 아주 중요)로 옮기고
+         * - 카테고리와 폴더에 순서를 붙입니다.
+         */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE tasks SET priority = CASE priority WHEN 1 THEN 2 WHEN 2 THEN 1 WHEN 3 THEN 1 ELSE 0 END")
+                db.execSQL("ALTER TABLE `categories` ADD COLUMN `position` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `note_folders` ADD COLUMN `position` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE categories SET position = id")
+                db.execSQL("UPDATE note_folders SET position = id")
+            }
+        }
+
+        /** 예전 네 칸 우선순위(1~4)를 중요도로 */
+        fun importanceOf(oldPriority: Int): Int = when (oldPriority) {
+            1 -> 2
+            2, 3 -> 1
+            else -> 0
+        }
+
         fun get(context: Context): TodoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).addCallback(object : RoomDatabase.Callback() {
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
-                        listOf(
-                            "업무" to 0xFFA9C1E6L,
-                            "개인" to 0xFFF2BCBCL,
-                            "건강" to 0xFFB2DCBFL,
-                            "공부" to 0xFFF3DC9BL
-                        ).forEach { (name, color) ->
-                            db.execSQL("INSERT INTO categories (name, color) VALUES ('$name', $color)")
+                        listOf("일", "집", "공부").forEachIndexed { i, name ->
+                            db.execSQL("INSERT INTO categories (name, color, position) VALUES ('$name', 0, $i)")
                         }
                     }
                 }).build().also { instance = it }

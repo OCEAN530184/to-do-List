@@ -2,10 +2,10 @@
 <resources>
     <!-- 앱이 열리는 순간의 바탕과 날짜·시간 고르는 창의 강조색 -->
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#FFF3C4</item>
-        <item name="android:colorAccent">#D94343</item>
-        <item name="android:colorPrimary">#4E7F45</item>
-        <item name="android:statusBarColor">#FFF3C4</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#2E2A26</item>
+        <item name="android:colorPrimary">#2E2A26</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

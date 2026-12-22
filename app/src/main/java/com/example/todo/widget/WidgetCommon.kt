@@ -41,9 +41,8 @@ import com.example.todo.data.TodoDatabase
 import com.example.todo.data.loadData
 import com.example.todo.data.toggleCompletion
 import com.example.todo.domain.Data
-import com.example.todo.ui.AppColors
-import com.example.todo.ui.tomatoOf
-import com.example.todo.ui.tomatoRes
+import androidx.compose.ui.graphics.Color
+import com.example.todo.R
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -105,9 +104,20 @@ class ChangeWeekAction : ActionCallback {
 
 // ---------- 두 위젯이 함께 쓰는 모양
 
-class WidgetLook(val c: AppColors, val fs: Float) {
+/** 위젯 색: 앱과 같은 흰 종이 · 검은 잉크 · 빨간 점 */
+class WidgetColors(val bg: Color, val card: Color, val text: Color, val accent: Color, val onAccent: Color)
+
+fun widgetColors(): WidgetColors = WidgetColors(
+    bg = Color.White,
+    card = Color.White,
+    text = Color(0xFF2E2A26),
+    accent = Color(0xFFC4432F),
+    onAccent = Color.White
+)
+
+class WidgetLook(val c: WidgetColors, val fs: Float) {
     val ink = ColorProvider(c.text)
-    val muted = ColorProvider(c.text.copy(alpha = 0.7f))
+    val muted = ColorProvider(Color(0xFF6E665E))
     val accent = ColorProvider(c.accent)
 }
 
@@ -141,7 +151,7 @@ fun WidgetEmpty(look: WidgetLook, text: String = "할 일이 없어요") {
     )
 }
 
-/** 토마토를 누르면 완료, 글자를 누르면 그 할 일이 앱에서 열립니다. */
+/** 네모 칸을 누르면 완료, 글자를 누르면 그 할 일이 앱에서 열립니다. */
 @Composable
 fun WidgetTask(ctx: Context, t: Task, data: Data, date: LocalDate, look: WidgetLook, note: String? = null) {
     val done = data.isDone(t, date)
@@ -161,14 +171,14 @@ fun WidgetTask(ctx: Context, t: Task, data: Data, date: LocalDate, look: WidgetL
             contentAlignment = Alignment.Center
         ) {
             Image(
-                provider = ImageProvider(tomatoRes(if (done) tomatoOf(1) else tomatoOf(t.priority), done)),
+                provider = ImageProvider(if (done) R.drawable.widget_box_done else R.drawable.widget_box),
                 contentDescription = if (done) "완료 취소" else "완료",
-                modifier = GlanceModifier.size(24.dp)
+                modifier = GlanceModifier.size(20.dp)
             )
         }
         Column(GlanceModifier.defaultWeight().padding(vertical = 4.dp).clickable(openApp(ctx, t.id))) {
             Text(
-                t.title,
+                t.title + (if (!done && t.priority > 0) " " + "●".repeat(t.priority.coerceAtMost(2)) else ""),
                 maxLines = 1,
                 style = TextStyle(
                     fontSize = look.fs.sp,

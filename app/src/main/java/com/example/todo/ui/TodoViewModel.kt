@@ -90,19 +90,6 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggle(task: Task, date: LocalDate) = write { toggleCompletion(dao, task, date) }
 
-    // 목록에서 하위 작업을 접어 둔 할 일. 앱을 껐다 켜도 남습니다.
-    private val foldPrefs = app.getSharedPreferences("folds", Context.MODE_PRIVATE)
-    private val _folded = MutableStateFlow(
-        foldPrefs.getStringSet("tasks", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
-    )
-    val folded: StateFlow<Set<Long>> = _folded.asStateFlow()
-
-    fun toggleFold(taskId: Long) {
-        val s = if (taskId in _folded.value) _folded.value - taskId else _folded.value + taskId
-        _folded.value = s
-        foldPrefs.edit().putStringSet("tasks", s.map { it.toString() }.toSet()).apply()
-    }
-
     fun toggleSub(task: Task, sub: SubTask, date: LocalDate) = write {
         if (data.value.tasks.firstOrNull { it.id == task.id }?.isRepeat() == true) {
             val key = date.toString()
@@ -118,16 +105,46 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         newOrder.forEachIndexed { i, t -> if (t.createdAt != vals[i]) dao.setCreatedAt(t.id, vals[i]) }
     }
 
-    fun addCategory(name: String, color: Long) = write { dao.insertCategory(Category(name = name, color = color)) }
-
-    fun updateCategory(cat: Category) = write { dao.updateCategory(cat) }
-
-    fun deleteCategory(cat: Category) = write {
-        val rest = dao.getCategories().filter { it.id != cat.id }
-        if (rest.isNotEmpty()) {
-            dao.moveCategory(cat.id, rest.first().id)
-            dao.deleteCategory(cat)
+    /** 밀린 일 · 언젠가 할 일을 그 날짜로 (반복 할 일은 건드리지 않습니다) */
+    fun moveTo(tasks: List<Task>, date: LocalDate) = write {
+        tasks.filter { !it.isRepeat() }.forEach { t ->
+            if (t.unit == "NONE") dao.updateTask(t.copy(unit = "DAY", mode = "DATE", startDate = date.toString(), endDate = null))
+            else dao.moveToDate(t.id, date.toString())
         }
+    }
+
+    /** 날짜를 떼어서 언젠가로 */
+    fun moveToSomeday(t: Task) = write {
+        dao.updateTask(t.copy(unit = "NONE", mode = "DATE", weekdays = 0, dayOfMonth = 0, startDate = null, endDate = null, time = null))
+        dao.deleteCompletionsOf(t.id)
+    }
+
+    fun addCategory(name: String, onAdded: (Long) -> Unit = {}) = write {
+        val pos = (dao.getCategories().maxOfOrNull { it.position } ?: -1) + 1
+        val id = dao.insertCategory(Category(name = name, color = 0, position = pos))
+        onAdded(id)
+    }
+
+    fun renameCategory(cat: Category, name: String) = write { dao.updateCategory(cat.copy(name = name)) }
+
+    /** 카테고리만 지우고, 그 안의 할 일은 "카테고리 없음"으로 옮깁니다. */
+    fun deleteCategory(cat: Category) = write {
+        dao.moveCategory(cat.id, 0L)
+        dao.deleteCategory(cat)
+    }
+
+    fun reorderCategories(list: List<Category>) = write {
+        list.forEachIndexed { i, c -> if (c.position != i) dao.setCategoryPosition(c.id, i) }
+    }
+
+    fun reorderFolders(list: List<NoteFolder>) {
+        viewModelScope.launch { list.forEachIndexed { i, f -> if (f.position != i) dao.setFolderPosition(f.id, i) } }
+    }
+
+    /** 메모 목록 · 메모 화면에서 체크 항목을 바로 누를 때 */
+    fun toggleNoteCheck(note: Note, line: Int) {
+        val body = Checklist.toggle(note.body, line)
+        if (body != note.body) saveNote(note.copy(body = body, updatedAt = System.currentTimeMillis()))
     }
 
     // 메모장은 알림/위젯과 상관이 없어서 Hooks.refresh 를 부르지 않습니다.
@@ -139,8 +156,11 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deleteNoteById(id) }
     }
 
-    fun addNoteFolder(name: String, color: Long, parentId: Long) {
-        viewModelScope.launch { dao.insertNoteFolder(NoteFolder(name = name, color = color, parentId = parentId)) }
+    fun addNoteFolder(name: String, parentId: Long) {
+        viewModelScope.launch {
+            val pos = (dao.getNoteFolders().filter { it.parentId == parentId }.maxOfOrNull { it.position } ?: -1) + 1
+            dao.insertNoteFolder(NoteFolder(name = name, color = 0, parentId = parentId, position = pos))
+        }
     }
 
     fun updateNoteFolder(folder: NoteFolder) {

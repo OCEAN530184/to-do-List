@@ -10,7 +10,7 @@
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="토마투두"
+        android:label="기억노트"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
@@ -48,7 +48,7 @@
         <receiver
             android:name=".widget.UnitWidgetReceiver"
             android:exported="true"
-            android:label="단위별 위젯">
+            android:label="목록 위젯">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

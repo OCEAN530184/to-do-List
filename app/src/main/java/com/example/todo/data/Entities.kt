@@ -10,7 +10,9 @@ import androidx.room.PrimaryKey
 data class Category(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val color: Long
+    val color: Long,
+    /** 언젠가 화면과 고르기 목록의 순서 */
+    @ColumnInfo(defaultValue = "0") val position: Int = 0
 )
 
 /**
@@ -24,8 +26,10 @@ data class Category(
 data class Task(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
-    val priority: Int = 1,
-    val categoryId: Long = 1,
+    /** 중요도: 0 보통, 1 중요, 2 아주 중요 */
+    val priority: Int = 0,
+    /** 0 = 카테고리 없음 */
+    val categoryId: Long = 0,
     val unit: String = "DAY",
     val mode: String = "DATE",
     val weekdays: Int = 0,
@@ -98,7 +102,8 @@ data class NoteFolder(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val color: Long,
-    @ColumnInfo(defaultValue = "0") val parentId: Long = 0
+    @ColumnInfo(defaultValue = "0") val parentId: Long = 0,
+    @ColumnInfo(defaultValue = "0") val position: Int = 0
 )
 
 /** 메모장의 메모 (할 일에 붙는 Memo 와는 별개). folderId 0 = 미분류 */

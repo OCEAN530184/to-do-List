@@ -18,7 +18,7 @@ object Backup {
         val comps = dao.getCompletions()
 
         val root = JSONObject()
-        root.put("version", 5)
+        root.put("version", 6)
 
         val so = JSONObject()
         so.put("name", s.name)
@@ -43,10 +43,13 @@ object Backup {
         so.put("dndOn", s.dndOn)
         so.put("dndStart", s.dndStart)
         so.put("dndEnd", s.dndEnd)
+        so.put("fontScale", s.fontScale)
+        so.put("weekMonday", s.weekMonday)
+        so.put("doneToBottom", s.doneToBottom)
         root.put("settings", so)
 
         val ca = JSONArray()
-        for (c in cats) ca.put(JSONObject().put("id", c.id).put("name", c.name).put("color", c.color))
+        for (c in cats) ca.put(JSONObject().put("id", c.id).put("name", c.name).put("color", c.color).put("position", c.position))
         root.put("categories", ca)
 
         val ta = JSONArray()
@@ -87,7 +90,7 @@ object Backup {
         root.put("completions", cpa)
 
         val fa = JSONArray()
-        for (f in dao.getNoteFolders()) fa.put(JSONObject().put("id", f.id).put("name", f.name).put("color", f.color).put("parentId", f.parentId))
+        for (f in dao.getNoteFolders()) fa.put(JSONObject().put("id", f.id).put("name", f.name).put("color", f.color).put("parentId", f.parentId).put("position", f.position))
         root.put("noteFolders", fa)
 
         val na = JSONArray()
@@ -104,17 +107,19 @@ object Backup {
     suspend fun import(db: TodoDatabase, text: String): Settings {
         val root = JSONObject(text)
         val cats = root.getJSONArray("categories").objs().map {
-            Category(it.getLong("id"), it.getString("name"), it.getLong("color"))
+            Category(it.getLong("id"), it.getString("name"), it.optLong("color", 0), it.optInt("position", 0))
         }
-        if (cats.isEmpty()) throw IllegalArgumentException("no categories")
         // 버전 3부터 2번과 3번 칸의 자리가 바뀌어서, 이전 백업은 뜻에 맞게 옮겨 읽습니다.
         val swap = root.optInt("version", 1) < 3
+        // 버전 6부터 우선순위 네 칸 대신 중요도(0~2)를 씁니다.
+        val oldPrio = root.optInt("version", 1) < 6
         val tasks = root.getJSONArray("tasks").objs().map {
             Task(
                 id = it.getLong("id"),
                 title = it.getString("title"),
-                priority = it.optInt("priority", 1).let { p -> if (swap && (p == 2 || p == 3)) 5 - p else p },
-                categoryId = it.optLong("categoryId", cats.first().id),
+                priority = it.optInt("priority", 0).let { p -> if (swap && (p == 2 || p == 3)) 5 - p else p }
+                    .let { p -> if (oldPrio) TodoDatabase.importanceOf(p) else p.coerceIn(0, 2) },
+                categoryId = it.optLong("categoryId", 0).takeIf { c -> cats.any { x -> x.id == c } } ?: 0L,
                 unit = it.optString("unit", "DAY"),
                 mode = it.optString("mode", "DATE"),
                 weekdays = it.optInt("weekdays", 0),
@@ -141,7 +146,7 @@ object Backup {
         }
         // 메모장이 생기기 전의 백업 파일에는 이 항목이 없습니다. 그때는 지금 메모를 그대로 둡니다.
         val folders = root.optJSONArray("noteFolders")?.objs()?.map {
-            NoteFolder(it.getLong("id"), it.getString("name"), it.getLong("color"), it.optLong("parentId", 0))
+            NoteFolder(it.getLong("id"), it.getString("name"), it.optLong("color", 0), it.optLong("parentId", 0), it.optInt("position", 0))
         }?.let { l ->
             // 들어 있던 폴더가 파일에 없으면 맨 바깥으로
             l.map { f -> if (l.any { it.id == f.parentId && it.id != f.id }) f else f.copy(parentId = 0) }
@@ -182,7 +187,10 @@ object Backup {
             eveningTime = so.optString("eveningTime", d.eveningTime),
             dndOn = so.optBoolean("dndOn", d.dndOn),
             dndStart = so.optString("dndStart", d.dndStart),
-            dndEnd = so.optString("dndEnd", d.dndEnd)
+            dndEnd = so.optString("dndEnd", d.dndEnd),
+            fontScale = so.optInt("fontScale", d.fontScale),
+            weekMonday = so.optBoolean("weekMonday", d.weekMonday),
+            doneToBottom = so.optBoolean("doneToBottom", d.doneToBottom)
         )
 
         // 텃밭 색이 기본이던 때(2~3)의 백업은 지금 기본인 토마토 가든으로 불러옵니다.

@@ -41,7 +41,6 @@ import com.example.todo.domain.dayName
 import com.example.todo.domain.shortDate
 import com.example.todo.domain.weekStart
 import com.example.todo.domain.occursOn
-import com.example.todo.ui.appColors
 import java.time.LocalDate
 
 class WeeklyWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -67,7 +66,7 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val size = LocalSize.current
     val w = size.width.value
     val h = size.height.value
-    val look = WidgetLook(appColors(s.settings), 14f * minOf(w / 260f, h / 220f).coerceIn(1f, 1.2f))
+    val look = WidgetLook(widgetColors(), 14f * minOf(w / 260f, h / 220f).coerceIn(1f, 1.2f))
     val today = LocalDate.now()
     val offset = remember(tick) { WidgetPrefs.getInt(ctx, "off_$widgetId", 0) }
     val first = weekStart(today).plusWeeks(offset.toLong())
@@ -123,7 +122,7 @@ private fun WeeklyContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
                 items(l) { t -> WidgetTask(ctx, t, data, d, look) }
             }
             if (endless.isNotEmpty()) {
-                item { SectionTitle("무기한", false, look) }
+                item { SectionTitle("언젠가", false, look) }
                 items(endless) { t -> WidgetTask(ctx, t, data, today, look) }
             }
         }

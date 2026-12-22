@@ -1,36 +1,29 @@
 package com.example.todo.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,57 +33,71 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.todo.R
+import com.example.todo.data.Category
+import com.example.todo.data.NoteFolder
 import com.example.todo.data.Task
 import com.example.todo.domain.Data
+import com.example.todo.domain.isRepeat
+import com.example.todo.domain.longDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-sealed interface Route {
-    data class Quadrant(val p: Int) : Route
-    data class Detail(val taskId: Long, val date: LocalDate?) : Route
+/** 탭 위에 덮이는 화면들 */
+sealed interface Page {
+    data class TaskP(val id: Long?, val date: LocalDate, val defaults: TaskDefaults = TaskDefaults()) : Page
+    data class NoteP(val id: Long?, val folder: Long) : Page
+    data object SettingsP : Page
+    data object CategoriesP : Page
+    data object FoldersP : Page
+    data object NotifP : Page
+    data object SearchP : Page
 }
 
-/** 할 일 추가/수정 창을 열어 달라는 요청 */
-data class EditRequest(val taskId: Long?, val priority: Int = 0, val date: LocalDate? = null)
+/** 할 일이 목록에 보이는 날 (열어볼 때 쓰는 날짜) */
+private fun dateFor(t: Task, today: LocalDate): LocalDate =
+    if (t.unit == "NONE" || t.isRepeat()) today else t.startDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
 
 @Composable
 fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, onRequestPerm: () -> Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val notes by vm.notes.collectAsStateWithLifecycle()
+    val folders by vm.noteFolders.collectAsStateWithLifecycle()
     var today by remember { mutableStateOf(LocalDate.now()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var routes by remember { mutableStateOf(listOf<Route>()) }
-    var edit by remember { mutableStateOf<EditRequest?>(null) }
-    var calSelected by remember { mutableStateOf(LocalDate.now()) }
-    var pageKey by remember { mutableStateOf("colors") }
-    var pageVisible by remember { mutableStateOf(false) }
-    val app = appColors(settings)
-    val notes by vm.notes.collectAsStateWithLifecycle()
-    val noteFolders by vm.noteFolders.collectAsStateWithLifecycle()
-    var noteFolder by rememberSaveable { mutableLongStateOf(0L) }   // 메모 탭에서 열어 둔 폴더
-    var noteDraft by remember { mutableStateOf<NoteDraft?>(null) }
+    var selected by remember { mutableStateOf(LocalDate.now()) }
+    var folder by rememberSaveable { mutableLongStateOf(0L) }
+    var pages by remember { mutableStateOf(listOf<Page>()) }
+    var sheet by remember { mutableStateOf("") }            // add / month / cat / folder
+    var catMenu by remember { mutableStateOf<Category?>(null) }
+    var folderMenu by remember { mutableStateOf<NoteFolder?>(null) }
+    var dialog by remember { mutableStateOf("") }          // newCat / renameCat / deleteCat / newFolder / subFolder / renameFolder / deleteFolder
 
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val screens = rememberSaveableStateHolder()
+    fun push(p: Page) { pages = pages + p }
+    fun pop() { pages = pages.dropLast(1) }
 
-    // 완료하면 잠깐 "되돌리기"를 보여줍니다.
+    // 끝내면 잠깐 "되돌리기"
     val toggle: (Task, LocalDate) -> Unit = { task, d ->
         val wasDone = data.isDone(task, d)
         vm.toggle(task, d)
         snackbar.currentSnackbarData?.dismiss()
         if (!wasDone) scope.launch {
-            val r = snackbar.showSnackbar("'${task.title.take(14)}' 완료!", "되돌리기", duration = SnackbarDuration.Short)
+            val r = snackbar.showSnackbar("'${task.title.take(14)}' 끝!", "되돌리기", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed && vm.data.value.isDone(task, d)) vm.toggle(task, d)
         }
     }
@@ -98,225 +105,296 @@ fun MainScreen(vm: TodoViewModel, openTaskId: Long?, onOpenHandled: () -> Unit, 
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000)
-            today = LocalDate.now()
+            val now = LocalDate.now()
+            if (now != today) {
+                if (selected == today) selected = now
+                today = now
+            }
         }
     }
     LaunchedEffect(openTaskId) {
         if (openTaskId != null) {
-            pageVisible = false
-            routes = listOf(Route.Detail(openTaskId, null))
+            pages = listOf(Page.TaskP(openTaskId, today))
             onOpenHandled()
         }
     }
+    BackHandler(enabled = tab != 0 && pages.isEmpty() && sheet.isEmpty() && !(tab == 2 && folder != 0L)) { tab = 0 }
 
-    val tabs = listOf(
-        R.drawable.ic_nav_home to "홈",
-        R.drawable.ic_nav_calendar to "캘린더",
-        R.drawable.ic_nav_tag to "카테고리",
-        R.drawable.ic_nav_memo to "메모",
-        R.drawable.ic_nav_settings to "설정"
-    )
-    // 다른 탭에서 뒤로가기를 누르면 앱이 꺼지지 않고 홈으로 갑니다.
-    BackHandler(enabled = tab != 0) { tab = 0 }
-    // 메모 폴더 안에서는 한 폴더씩 바깥으로
-    BackHandler(enabled = tab == 3 && noteFolder != 0L) {
-        noteFolder = noteFolders.firstOrNull { it.id == noteFolder }?.parentId ?: 0L
-    }
-
-    val folded by vm.folded.collectAsStateWithLifecycle()
-    val subActions = remember(folded) { SubActions(folded, onToggle = { t, st, d -> vm.toggleSub(t, st, d) }, onFold = { vm.toggleFold(it) }) }
-    CompositionLocalProvider(LocalSubActions provides subActions) {
-    Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    NavigationBar(
-                        containerColor = app.footer
-                    ) {
-                        tabs.forEachIndexed { i, (icon, label) ->
-                            NavigationBarItem(
-                                selected = tab == i,
-                                onClick = { tab = i },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                icon = { Icon(painterResource(icon), contentDescription = null) },
-                                label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-                }
-            },
-            floatingActionButton = {
-                // 설정 화면에는 추가할 것이 없어서 + 를 숨깁니다.
-                if (tab != 4) FloatingActionButton(
-                    onClick = {
-                        // 메모 화면에서는 + 가 새 메모, 나머지 화면에서는 새 할 일
-                        // 메모 탭에서 폴더를 열어 뒀으면 그 폴더에 써집니다.
-                        if (tab == 3) noteDraft = NoteDraft.new(noteFolders.firstOrNull { it.id == noteFolder }?.id ?: 0L)
-                        else edit = EditRequest(null, 0, if (tab == 1) calSelected else today)
-                    },
-                    shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) { Text("+", fontSize = 26.sp) }
-            }
-        ) { pad ->
-            // 위쪽 컨테이너: 여백 없이 꽉 채운 반투명 흰 배경
-            Box(
-                Modifier
-                    .padding(pad)
-                    .fillMaxSize()
-                    .background(app.window)
-            ) {
-                Crossfade(targetState = tab, label = "tab") { t ->
-                    // 탭을 옮겨 다녀도 검색어 · 필터 · 스크롤이 그대로 남습니다.
-                    screens.SaveableStateProvider(t) {
-                    when (t) {
-                        0 -> MatrixScreen(data, today, onQuadrant = { routes = listOf(Route.Quadrant(it)) })
-                        1 -> CalendarScreen(
-                            data, today, calSelected,
-                            onSelect = { calSelected = it },
-                            onTask = { task, d -> routes = listOf(Route.Detail(task.id, d)) },
-                            onToggle = toggle,
-                            onAdd = { d -> edit = EditRequest(null, 0, d) }
-                        )
-                        2 -> TagScreen(
-                            data, today,
-                            onOpen = { task, d -> routes = listOf(Route.Detail(task.id, d)) },
-                            onToggle = toggle,
-                            onReorder = { vm.reorder(it) }
-                        )
-                        3 -> NoteFoldersScreen(
-                            vm, notes, noteFolders, today,
-                            current = noteFolder,
-                            onMove = { noteFolder = it },
-                            onOpen = { noteDraft = NoteDraft.of(it) }
-                        )
-                        else -> SettingsScreen(
-                            vm, settings,
-                            onColors = { pageKey = "colors"; pageVisible = true },
-                            onCategories = { pageKey = "categories"; pageVisible = true },
-                            onNotif = { pageKey = "notif"; pageVisible = true }
-                        )
-                    }
-                    }
-                }
-            }
-        }
-
-        // 설정의 색상/카테고리/알림은 새 화면으로 열립니다.
-        AnimatedVisibility(
-            visible = pageVisible,
-            enter = slideInHorizontally(initialOffsetX = { it }),
-            exit = slideOutHorizontally(targetOffsetX = { it })
-        ) {
-            BackHandler { pageVisible = false }
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxSize()) {
-                    TextButton(
-                        onClick = { pageVisible = false },
-                        modifier = Modifier.padding(start = 8.dp, top = 8.dp)
-                    ) { Text("‹ 뒤로") }
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .background(app.window)
-                            .verticalScroll(rememberScrollState())
-                            .padding(18.dp)
-                            .padding(bottom = 24.dp)
-                    ) {
-                        when (pageKey) {
-                            "colors" -> ColorSettingsSheet(vm, settings)
-                            "categories" -> CategorySettingsSheet(vm, data)
-                            else -> NotifSheet(
-                                settings,
-                                onChange = { f -> vm.updateSettings(true, f) },
-                                onRequestPerm = onRequestPerm
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 할 일 목록 · 상세: 바깥을 누르거나 끌어내리면 닫히고, 뒤로가기는 한 단계씩
-        val lastRoute = remember { arrayOfNulls<Route>(1) }
-        if (routes.isNotEmpty()) lastRoute[0] = routes.last()
-        AppSheet(
-            visible = routes.isNotEmpty(),
-            dismissible = true,
-            onDismiss = { routes = emptyList() },
-            onBack = { routes = routes.dropLast(1) }
-        ) {
-            Crossfade(targetState = lastRoute[0], label = "sheet") { r ->
-                when (r) {
-                    is Route.Quadrant -> QuadrantSheet(
-                        r.p, data, today,
-                        onOpen = { routes = routes + Route.Detail(it.id, null) },
+    Box(Modifier.fillMaxSize().background(PAPER)) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
+                when (tab) {
+                    0 -> TodayScreen(
+                        data, today, selected, settings,
+                        onSelect = { selected = it },
+                        onPickMonth = { sheet = "month" },
+                        onToggle = toggle,
+                        onOpen = { t, d -> push(Page.TaskP(t.id, d)) },
+                        onAllToday = { vm.moveTo(it, today) },
+                        onSearch = { push(Page.SearchP) },
+                        onSettings = { push(Page.SettingsP) }
+                    )
+                    1 -> SomedayScreen(
+                        data, today,
                         onToggle = { toggle(it, today) },
-                        onAdd = { edit = EditRequest(null, r.p, today) }
+                        onOpen = { push(Page.TaskP(it.id, today)) },
+                        onReorder = { vm.reorder(it) },
+                        onCategory = { catMenu = it; sheet = "cat" },
+                        onAddCategory = { dialog = "newCat" },
+                        onSearch = { push(Page.SearchP) }
                     )
-                    is Route.Detail -> {
-                        val t = data.tasks.firstOrNull { it.id == r.taskId }
-                        if (t != null) {
-                            DetailSheet(
-                                t, r.date, data, today,
-                                onBack = if (routes.size > 1) ({ routes = routes.dropLast(1) }) else null,
-                                onToggleTask = { toggle(t, r.date ?: today) },
-                                onToggleSub = { vm.toggleSub(t, it, r.date ?: today) },
-                                onEdit = { edit = EditRequest(t.id) }
-                            )
-                        } else if (data !== Data.EMPTY) {
-                            LaunchedEffect(r) { routes = routes.filterNot { it == r } }
-                        }
+                    else -> NotesScreen(
+                        notes, folders, folder, today,
+                        onFolder = { folder = it },
+                        onOpen = { push(Page.NoteP(it.id, it.folderId)) },
+                        onFolderMenu = { folderMenu = it; sheet = "folder" },
+                        onNewFolder = { dialog = "newFolder" },
+                        onSearch = { push(Page.SearchP) },
+                        onToggleCheck = { n, line -> vm.toggleNoteCheck(n, line) }
+                    )
+                }
+                // + 버튼: 할 일 탭은 빠른 추가, 메모 탭은 새 메모
+                FloatingActionButton(
+                    onClick = { if (tab == 2) push(Page.NoteP(null, folder)) else sheet = "add" },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 16.dp),
+                    shape = CircleShape,
+                    containerColor = INK,
+                    contentColor = Color.White,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
+                ) { PIcon(R.drawable.ic_plus, tint = Color.White, size = 24.dp) }
+            }
+            NavBar(tab) { tab = it }
+        }
+
+        // 덮이는 화면: 맨 위 하나만 그립니다.
+        pages.lastOrNull()?.let { p ->
+            // 먼저 등록해서, 화면 안쪽(할 일 · 메모 · 창)의 뒤로가기가 우선합니다.
+            BackHandler(enabled = sheet.isEmpty()) { pop() }
+            key(p) {
+                when (p) {
+                    is Page.TaskP -> {
+                        val t = p.id?.let { id -> data.tasks.firstOrNull { it.id == id } }
+                        if (p.id == null || t != null) TaskPage(t, p.date, p.defaults, data, today, settings, vm, toggle) { pop() }
+                        else if (data !== Data.EMPTY) LaunchedEffect(p) { pop() }
                     }
-                    null -> {}
-                }
-            }
-        }
-
-        // 할 일 쓰기 · 수정: 아래에서 올라오는 창이 아니라 화면 전체를 쓰는 새 화면
-        val lastEdit = remember { arrayOfNulls<EditRequest>(1) }
-        edit?.let { lastEdit[0] = it }
-        AppPage(visible = edit != null, onBack = { edit = null }) {
-            lastEdit[0]?.let { e ->
-                key(e) {
-                    EditSheet(
-                        existing = e.taskId?.let { id -> data.tasks.firstOrNull { it.id == id } },
-                        defaultPriority = e.priority,
-                        defaultDate = e.date,
-                        data = data,
-                        today = today,
-                        settings = settings,
-                        onSave = { task, prev, memos, subs -> vm.saveTask(task, prev, memos, subs) },
-                        onDelete = { id ->
-                            vm.deleteTask(id)
-                            routes = routes.filterNot { it is Route.Detail && it.taskId == id }
-                            edit = null
-                        },
-                        onCancel = { edit = null },
-                        onDone = { edit = null }
+                    is Page.NoteP -> NotePage(p.id, p.folder, notes, folders, vm) { pop() }
+                    Page.SettingsP -> SettingsPage(
+                        vm, settings, data, folders, onBack = { pop() },
+                        onCategories = { push(Page.CategoriesP) },
+                        onFolders = { push(Page.FoldersP) },
+                        onNotif = { push(Page.NotifP) }
+                    )
+                    Page.CategoriesP -> CategoryPage(vm, data) { pop() }
+                    Page.FoldersP -> FolderPage(vm, folders, notes) { pop() }
+                    Page.NotifP -> NotifPage(settings, { f -> vm.updateSettings(true, f) }, onRequestPerm) { pop() }
+                    Page.SearchP -> SearchPage(
+                        data, notes, folders, today,
+                        onTask = { push(Page.TaskP(it.id, dateFor(it, today))) },
+                        onNote = { push(Page.NoteP(it.id, it.folderId)) },
+                        onBack = { pop() }
                     )
                 }
             }
         }
 
-        // 메모: 누르면 읽는 화면, "수정"을 눌러야 고칠 수 있습니다.
-        val lastDraft = remember { arrayOfNulls<NoteDraft>(1) }
-        noteDraft?.let { lastDraft[0] = it }
-        AppPage(visible = noteDraft != null, onBack = { noteDraft = null }) {
-            lastDraft[0]?.let { nd ->
-                key(nd) { NotePage(nd, noteFolders, vm) { noteDraft = null } }
+        // 빠른 추가
+        PaperSheet(visible = sheet == "add", onDismiss = { sheet = "" }) {
+            if (sheet == "add") {
+                QuickAdd(
+                    data = data,
+                    today = today,
+                    initial = if (tab == 1) null else selected,
+                    onAdd = { task ->
+                        vm.saveTask(task, null, emptyList(), emptyList())
+                        sheet = ""
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            snackbar.showSnackbar("'${task.title.take(14)}' 적었어요", duration = SnackbarDuration.Short)
+                        }
+                    },
+                    onDetail = { d -> sheet = ""; push(Page.TaskP(null, d.date ?: today, d)) }
+                )
+            }
+        }
+
+        // 달력으로 날짜 고르기
+        PaperSheet(visible = sheet == "month", onDismiss = { sheet = "" }) {
+            SheetTitle("날짜로 가기")
+            key(selected, sheet == "month") { MonthCalendar(selected, today, data) { d -> selected = d; sheet = "" } }
+            Box(Modifier.padding(top = 8.dp)) { BarButton("오늘", Modifier.fillMaxWidth()) { selected = today; sheet = "" } }
+        }
+
+        // 언젠가에서 카테고리 제목을 눌렀을 때
+        PaperSheet(visible = sheet == "cat", onDismiss = { sheet = "" }) {
+            catMenu?.let { c ->
+                SheetTitle(c.name, "할 일 ${data.tasks.count { it.categoryId == c.id && it.unit == "NONE" && !data.isDone(it, today) }}")
+                OptionRow("이름 바꾸기", icon = R.drawable.ic_pen) { sheet = ""; dialog = "renameCat" }
+                OptionRow("순서 바꾸기", icon = R.drawable.ic_updown) { sheet = ""; push(Page.CategoriesP) }
+                OptionRow("카테고리 삭제", icon = R.drawable.ic_trash, color = ACCENT) { sheet = ""; dialog = "deleteCat" }
+                Text("삭제해도 할 일은 지워지지 않고 '카테고리 없음'으로 옮겨져요.", fontSize = 12.sp, color = MUTED, modifier = Modifier.padding(top = 10.dp))
+            }
+        }
+
+        // 메모 폴더를 꾹 눌렀을 때
+        PaperSheet(visible = sheet == "folder", onDismiss = { sheet = "" }) {
+            folderMenu?.let { f ->
+                SheetTitle(f.name, "메모 ${notes.count { it.folderId == f.id }}")
+                OptionRow("이름 바꾸기", icon = R.drawable.ic_pen) { sheet = ""; dialog = "renameFolder" }
+                OptionRow("안에 폴더 만들기", icon = R.drawable.ic_folder_plus) { sheet = ""; dialog = "subFolder" }
+                OptionRow("순서 바꾸기", icon = R.drawable.ic_updown) { sheet = ""; push(Page.FoldersP) }
+                OptionRow("폴더 삭제", icon = R.drawable.ic_trash, color = ACCENT) { sheet = ""; dialog = "deleteFolder" }
+                Text("삭제해도 메모는 지워지지 않고 밖으로 나와요.", fontSize = 12.sp, color = MUTED, modifier = Modifier.padding(top = 10.dp))
+            }
+        }
+
+        val c = catMenu
+        val f = folderMenu
+        when (dialog) {
+            "newCat" -> NameDialog("새 카테고리", "", confirm = "추가", onDismiss = { dialog = "" }) { vm.addCategory(it); dialog = "" }
+            "renameCat" -> if (c != null) NameDialog("카테고리 이름", c.name, onDismiss = { dialog = "" }) { vm.renameCategory(c, it); dialog = "" }
+            "deleteCat" -> if (c != null) ConfirmDialog("'${c.name}' 카테고리를 지울까요?", "할 일은 지워지지 않고 '카테고리 없음'으로 옮겨져요.", "삭제", { dialog = "" }) {
+                vm.deleteCategory(c)
+                dialog = ""
+            }
+            "newFolder" -> NameDialog("새 폴더", "", confirm = "추가", onDismiss = { dialog = "" }) { vm.addNoteFolder(it, folder); dialog = "" }
+            "subFolder" -> if (f != null) NameDialog("'${f.name}' 안에 새 폴더", "", confirm = "추가", onDismiss = { dialog = "" }) { vm.addNoteFolder(it, f.id); dialog = "" }
+            "renameFolder" -> if (f != null) NameDialog("폴더 이름", f.name, onDismiss = { dialog = "" }) { vm.updateNoteFolder(f.copy(name = it)); dialog = "" }
+            "deleteFolder" -> if (f != null) ConfirmDialog("'${f.name}' 폴더를 지울까요?", "안에 있던 메모와 폴더는 지워지지 않고 한 칸 밖으로 나와요.", "삭제", { dialog = "" }) {
+                if (folder == f.id) folder = f.parentId
+                vm.deleteNoteFolder(f)
+                dialog = ""
             }
         }
 
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp))
     }
+}
+
+@Composable
+private fun NavBar(tab: Int, onTab: (Int) -> Unit) {
+    Column {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LINE))
+        Row(Modifier.fillMaxWidth().height(64.dp).background(PAPER)) {
+            listOf(R.drawable.ic_today to "오늘", R.drawable.ic_someday to "언젠가", R.drawable.ic_memo to "메모").forEachIndexed { i, (icon, label) ->
+                val on = tab == i
+                Column(
+                    Modifier.weight(1f).fillMaxSize().selectable(selected = on, role = Role.Tab) { onTab(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    PIcon(icon, tint = if (on) ACCENT else MUTED, size = 22.dp)
+                    Text(label, fontSize = 12.sp, color = if (on) ACCENT else MUTED, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** 빠른 추가: 제목 한 줄 + 언제 */
+@Composable
+private fun QuickAdd(data: Data, today: LocalDate, initial: LocalDate?, onAdd: (Task) -> Unit, onDetail: (TaskDefaults) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(initial) }
+    var importance by remember { mutableIntStateOf(0) }
+    var picking by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(300)
+        focus.requestFocus()
+    }
+    fun add() {
+        if (title.isBlank()) return
+        val d = date
+        onAdd(
+            Task(
+                title = title.trim(),
+                priority = importance,
+                categoryId = 0L,
+                unit = if (d == null) "NONE" else "DAY",
+                mode = "DATE",
+                startDate = d?.toString()
+            )
+        )
+    }
+
+    SheetTitle("할 일 적기")
+    PlainField(
+        title,
+        { v -> if (v.contains("\n")) add() else title = v },
+        "무엇을 할까요?",
+        Modifier.focusRequester(focus).padding(vertical = 12.dp),
+        size = 18.sp,
+        singleLine = false
+    )
+    Dashed()
+    val other = date != null && date != today && date != today.plusDays(1)
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chip("오늘", date == today) { date = today; picking = false }
+        Chip("내일", date == today.plusDays(1)) { date = today.plusDays(1); picking = false }
+        Chip(if (other) shortLabel(date) else "날짜 고르기", other || picking) { picking = !picking }
+        Chip("언젠가", date == null) { date = null; picking = false }
+    }
+    if (picking) MonthCalendar(date, today, data) { date = it; picking = false }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chip("보통", importance == 0) { importance = 0 }
+        Chip("중요", importance == 1, dots = if (importance == 1) 0 else 1) { importance = 1 }
+        Chip("아주 중요", importance == 2, dots = if (importance == 2) 0 else 2) { importance = 2 }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BarButton("자세히 쓰기", Modifier.weight(1f)) { onDetail(TaskDefaults(title, date, 0L, importance)) }
+        BarButton("적기", Modifier.weight(1f), filled = true, enabled = title.isNotBlank()) { add() }
+    }
+}
+
+private fun shortLabel(d: LocalDate?): String = if (d == null) "" else "${d.monthValue}월 ${d.dayOfMonth}일"
+
+/** 할 일과 메모를 한 번에 찾기 */
+@Composable
+private fun SearchPage(
+    data: Data,
+    notes: List<com.example.todo.data.Note>,
+    folders: List<NoteFolder>,
+    today: LocalDate,
+    onTask: (Task) -> Unit,
+    onNote: (com.example.todo.data.Note) -> Unit,
+    onBack: () -> Unit
+) {
+    var q by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(250)
+        focus.requestFocus()
+    }
+    val word = q.trim()
+    val tasks = if (word.isEmpty()) emptyList() else data.tasks.filter { t ->
+        t.title.contains(word, true) || data.memosOf(t).any { it.text.contains(word, true) } || data.subsOf(t).any { it.text.contains(word, true) }
+    }
+    val found = if (word.isEmpty()) emptyList() else notes.filter { it.title.contains(word, true) || it.body.contains(word, true) }
+    FullPage {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(R.drawable.ic_back, "뒤로", INK, onBack)
+            BoxField(q, { q = it.replace("\n", "") }, "할 일 · 메모 찾기", Modifier.weight(1f).focusRequester(focus))
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 24.dp)) {
+            if (word.isNotEmpty() && tasks.isEmpty() && found.isEmpty()) Text("찾는 내용이 없어요.", fontSize = 14.sp, color = MUTED, modifier = Modifier.padding(vertical = 16.dp))
+            if (tasks.isNotEmpty()) {
+                SectionTitle("할 일 ${tasks.size}", top = 12.dp)
+                tasks.forEach { t ->
+                    val d = dateFor(t, today)
+                    val where = if (t.unit == "NONE") "언젠가" else if (t.isRepeat()) "반복" else longDate(d)
+                    OptionRow(t.title, right = where) { onTask(t) }
+                }
+            }
+            if (found.isNotEmpty()) {
+                SectionTitle("메모 ${found.size}")
+                found.forEach { n ->
+                    OptionRow(
+                        n.title.ifBlank { "제목 없음" },
+                        right = if (n.folderId == 0L) shortNoteDate(n.updatedAt, today) else pathName(n.folderId, folders)
+                    ) { onNote(n) }
+                }
+            }
+            Box(Modifier.size(1.dp))
+        }
     }
 }

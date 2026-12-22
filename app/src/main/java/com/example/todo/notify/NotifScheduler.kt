@@ -27,9 +27,9 @@ object NotifScheduler {
 
     data class Ev(val at: Long, val key: String, val kind: String, val taskId: Long, val date: LocalDate, val n: Int)
 
-    /** 우선순위 없음(0)은 "모든 우선순위"일 때만 알림 대상 */
-    private fun passes(t: Task, s: Settings): Boolean =
-        if (t.priority == 0) s.minPriority >= 4 else t.priority <= s.minPriority
+    /** 기본 알림은 시간이 정해진 모든 할 일에 옵니다. */
+    @Suppress("UNUSED_PARAMETER")
+    private fun passes(t: Task, s: Settings): Boolean = true
 
     private fun millis(dt: LocalDateTime): Long = dt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
@@ -188,10 +188,18 @@ object NotifScheduler {
                     val list = data.tasks.filter {
                         passes(it, s) && it.occursOn(ev.date) && !data.isDone(it, ev.date)
                     }
-                    if (list.isEmpty()) continue
+                    // 아침에는 밀린 일도 같이 알려줍니다.
+                    val late = if (ev.kind == "AM") data.tasks.count {
+                        com.example.todo.domain.isOverdue(it, null, data.isDone(it, ev.date), ev.date)
+                    } else 0
+                    if (list.isEmpty() && late == 0) continue
                     val names = list.take(3).joinToString(", ") { it.title } +
                         (if (list.size > 3) " 외 ${list.size - 3}개" else "")
-                    if (ev.kind == "AM") Notifier.show(ctx, s, "오늘 할 일 ${list.size}개", names, null, 9001)
+                    if (ev.kind == "AM") Notifier.show(
+                        ctx, s,
+                        "오늘 할 일 ${list.size}개" + (if (late > 0) " · 밀린 일 ${late}개" else ""),
+                        names.ifBlank { "밀린 일을 오늘로 옮겨 보세요" }, null, 9001
+                    )
                     else Notifier.show(ctx, s, "아직 못 한 할 일 ${list.size}개", names, null, 9002)
                 }
             }

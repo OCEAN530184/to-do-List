@@ -48,10 +48,10 @@ interface TodoDao {
     suspend fun moveCategory(from: Long, to: Long)
 
     // categories
-    @Query("SELECT * FROM categories ORDER BY id")
+    @Query("SELECT * FROM categories ORDER BY position, id")
     fun observeCategories(): Flow<List<Category>>
 
-    @Query("SELECT * FROM categories ORDER BY id")
+    @Query("SELECT * FROM categories ORDER BY position, id")
     suspend fun getCategories(): List<Category>
 
     @Insert
@@ -149,10 +149,19 @@ interface TodoDao {
     suspend fun insertCompletions(list: List<Completion>)
 
     // note folders (메모장 폴더)
-    @Query("SELECT * FROM note_folders ORDER BY id")
+    @Query("UPDATE categories SET position = :pos WHERE id = :id")
+    suspend fun setCategoryPosition(id: Long, pos: Int)
+
+    @Query("UPDATE note_folders SET position = :pos WHERE id = :id")
+    suspend fun setFolderPosition(id: Long, pos: Int)
+
+    @Query("UPDATE tasks SET startDate = :date, endDate = NULL WHERE id = :id")
+    suspend fun moveToDate(id: Long, date: String)
+
+    @Query("SELECT * FROM note_folders ORDER BY position, id")
     fun observeNoteFolders(): Flow<List<NoteFolder>>
 
-    @Query("SELECT * FROM note_folders ORDER BY id")
+    @Query("SELECT * FROM note_folders ORDER BY position, id")
     suspend fun getNoteFolders(): List<NoteFolder>
 
     @Insert

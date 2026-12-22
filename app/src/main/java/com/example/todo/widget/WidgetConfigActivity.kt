@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.updateAll
 import com.example.todo.data.SettingsStore
 import com.example.todo.data.TodoDatabase
-import com.example.todo.ui.AppChip
+import com.example.todo.ui.BarButton
+import com.example.todo.ui.Chip
 import com.example.todo.ui.ChipRow
 import com.example.todo.ui.TodoTheme
 import kotlinx.coroutines.launch
@@ -56,25 +55,24 @@ class WidgetConfigActivity : ComponentActivity() {
                 var tag by remember { mutableStateOf(WidgetPrefs.getLong(this@WidgetConfigActivity, "tag_$wid", 0L)) }
                 val scope = rememberCoroutineScope()
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp)) {
-                    Text("단위별 위젯 설정", style = MaterialTheme.typography.titleLarge)
+                    Text("목록 위젯 설정", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(16.dp))
-                    Text("보여줄 단위", style = MaterialTheme.typography.labelLarge)
+                    Text("보여줄 목록", style = MaterialTheme.typography.labelLarge)
                     ChipRow {
-                        listOf("MONTH" to "월", "WEEK" to "주", "DAY" to "일", "NONE" to "무기한", "PRIO" to "우선순위", "TAG" to "카테고리")
-                            .forEach { (v, l) -> AppChip(l, kind == v) { kind = v } }
+                        listOf("DAY" to "오늘", "WEEK" to "이번 주", "MONTH" to "이번 달", "NONE" to "언젠가", "PRIO" to "중요한 일", "TAG" to "카테고리")
+                            .forEach { (v, l) -> Chip(l, kind == v) { kind = v } }
                     }
                     if (kind == "TAG") {
                         Spacer(Modifier.height(12.dp))
                         Text("표시할 카테고리", style = MaterialTheme.typography.labelLarge)
                         ChipRow {
                             cats.forEach { c ->
-                                AppChip(c.name, (if (tag == 0L) cats.firstOrNull()?.id else tag) == c.id, dotColor = c.color) { tag = c.id }
+                                Chip(c.name, (if (tag == 0L) cats.firstOrNull()?.id else tag) == c.id) { tag = c.id }
                             }
                         }
                     }
                     Spacer(Modifier.height(24.dp))
-                    Button(
-                        onClick = {
+                    BarButton("완료", Modifier.fillMaxWidth(), filled = true) {
                             WidgetPrefs.setString(this@WidgetConfigActivity, "kind_$wid", kind)
                             val t = if (tag == 0L) (cats.firstOrNull()?.id ?: 1L) else tag
                             WidgetPrefs.setLong(this@WidgetConfigActivity, "tag_$wid", t)
@@ -83,10 +81,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, wid))
                                 finish()
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp)
-                    ) { Text("완료") }
+                    }
                 }
             }
         }

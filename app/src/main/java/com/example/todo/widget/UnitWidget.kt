@@ -33,10 +33,6 @@ import com.example.todo.data.Task
 import com.example.todo.domain.isRepeat
 import com.example.todo.domain.shortDate
 import com.example.todo.domain.weekStart
-import com.example.todo.ui.appColors
-import com.example.todo.ui.tomatoFor
-import com.example.todo.ui.tomatoOf
-import com.example.todo.ui.tomatoRes
 import java.time.LocalDate
 
 class UnitWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -61,7 +57,7 @@ class UnitWidget : GlanceAppWidget() {
 private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
     val size = LocalSize.current
     // 위젯이 커지면 글자도 조금 커집니다.
-    val look = WidgetLook(appColors(s.settings), 14f * minOf(size.width.value / 220f, size.height.value / 180f).coerceIn(1f, 1.2f))
+    val look = WidgetLook(widgetColors(), 14f * minOf(size.width.value / 220f, size.height.value / 180f).coerceIn(1f, 1.2f))
     val today = LocalDate.now()
     val data = s.data
     val kind = WidgetPrefs.getString(ctx, "kind_$widgetId", "DAY")
@@ -76,15 +72,15 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
         "MONTH" -> data.sortedForDay(data.onRange(monthStart, monthEnd), today)
         "WEEK" -> data.sortedForDay(data.onRange(weekFrom, weekFrom.plusDays(6)), today)
         "NONE" -> data.sortedForDay(data.tasks.filter { it.unit == "NONE" }, today)
-        "PRIO" -> data.tasks.filter { !data.isDone(it, today) }.sortedBy { if (it.priority == 0) 5 else it.priority }
-        "TAG" -> data.tasks.filter { it.categoryId == tag?.id && !data.isDone(it, today) }.sortedBy { if (it.priority == 0) 5 else it.priority }
+        "PRIO" -> data.tasks.filter { it.priority > 0 && !data.isDone(it, today) }.sortedByDescending { it.priority }
+        "TAG" -> data.tasks.filter { it.categoryId == tag?.id && !data.isDone(it, today) }.sortedByDescending { it.priority }
         else -> data.sortedForDay(data.onDay(today), today)
     }
     val title = when (kind) {
         "MONTH" -> "이번 달"
         "WEEK" -> "이번 주"
-        "NONE" -> "무기한"
-        "PRIO" -> "우선순위"
+        "NONE" -> "언젠가"
+        "PRIO" -> "중요한 일"
         "TAG" -> tag?.name ?: "카테고리"
         else -> "오늘 ${shortDate(today)}"
     }
@@ -103,8 +99,6 @@ private fun UnitContent(ctx: Context, s: Snapshot, widgetId: Int, tick: Int) {
                 GlanceModifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 8.dp).clickable(openApp(ctx)),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val icon = if (kind == "TAG" && tag != null) tomatoFor(tag.color) else tomatoOf(1)
-                Image(ImageProvider(tomatoRes(icon, true)), contentDescription = null, modifier = GlanceModifier.size(22.dp))
                 Text(
                     title,
                     maxLines = 1,
